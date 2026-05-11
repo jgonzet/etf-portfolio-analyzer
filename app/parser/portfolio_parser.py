@@ -36,4 +36,18 @@ def parse_portfolio(file):
         .str.strip()
     )
 
+    if df["ticker"].isnull().any():
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid portfolio format. Please verify your CSV file."
+        )
+
+    try:
+        df["quantity"] = pd.to_numeric(df["quantity"])
+    except:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid portfolio format. Please verify your CSV file."
+        )
+
     return df.to_dict(orient="records")
