@@ -1,5 +1,8 @@
 from fastapi import FastAPI, UploadFile, File
-import pandas as pd
+
+from app.parser.portfolio_parser import (
+    parse_portfolio
+)
 
 app = FastAPI()
 
@@ -10,12 +13,5 @@ def root():
 
 
 @app.post("/upload")
-async def upload_csv(
-    file: UploadFile = File(...)
-):
-    df = pd.read_csv(file.file)
-
-    return {
-        "columns": list(df.columns),
-        "rows": df.to_dict(orient="records")
-    }
+async def upload_csv(file: UploadFile = File(...)):
+    return parse_portfolio(file.file)
