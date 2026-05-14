@@ -27,6 +27,7 @@ def parse_portfolio(file):
             detail=f"Missing columns: {missing_columns}"
         )
 
+    # esto ta bueno porque busca las columnas que necesitamos e ignora las demas
     df = df[REQUIRED_COLUMNS]
 
     df["ticker"] = (
