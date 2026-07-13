@@ -1,5 +1,7 @@
+from typing import Any
 import yfinance as yf
 import time
+from yfinance.exceptions import YFDataException
 
 sector_cache = {}
 
@@ -24,24 +26,27 @@ def get_ticker_info(ticker):
     asset = yf.Ticker(ticker)
 
     info = asset.info
-
+    
     return {
         "ticker": ticker,
         "name": info.get("longName"),
         "sector": info.get("sector"),
         "currency": info.get("currency"),
-        "price": info.get("currentPrice")
+        "price": info.get("regularMarketPrice") or info.get("previousClose")
     }
+
 
 
 def get_etf_holdings(ticker):
     etf = yf.Ticker(ticker)
+    price = etf.info.get("regularMarketPrice") or etf.info.get("previousClose")
 
-    price = etf.info.get("regularMarketPrice", 1)
+    try:
+        df = etf.funds_data.top_holdings
+    except YFDataException as e:
+        raise ValueError(f"No se pudo obtener holdings para {ticker}: {e}")
 
-    df = etf.funds_data.top_holdings
     df = df.reset_index()
-
     holdings = df.to_dict(orient="records")
 
     for holding in holdings:
@@ -51,31 +56,27 @@ def get_etf_holdings(ticker):
 
 
 def get_all_holdings(portfolio):
+    # voy a armar una lista de dicts: un dict por holding
+    # 10 holdings por etf
     all_holdings = []
 
     for position in portfolio:
+        # nivel ETF/ticker
         ticker = position["ticker"]
         quantity = position["quantity"]
 
         try:
-            
+            # nivel holdings: trae 10 holdings por etf
             holdings = get_etf_holdings(ticker)
 
             for holding in holdings:
                 symbol = holding.get("Symbol")
-
+                # al holding le agrego sector, etf y quantity 
                 holding["sector"] = get_sector(symbol)
-
                 holding["etf"] = ticker
                 holding["quantity"] = quantity
 
-                holding["unit_dollar_exposure"] = (
-                    holding["etf_price"]
-                    * holding["Holding Percent"]
-                )
-
                 all_holdings.append(holding)
-
         except:
             continue
 
@@ -86,37 +87,59 @@ def weight_by_exposure(holdings):
 
     for holding in holdings:
         symbol = holding["Symbol"]
-        dollar_exposure = holding["unit_dollar_exposure"] * holding["quantity"]
+        etf = holding["etf"]
+        dollar_exposure = (
+            holding["etf_price"]
+            * holding["Holding Percent"]
+            * holding["quantity"]
+        )
 
         if symbol not in exposed:
             exposed[symbol] = {
                 "symbol": symbol,
                 "name": holding["Name"],
                 "sector": holding["sector"],
-                "dollar_exposure": 0
+                "total_exposure": 0,
+                "exposure_by_etf": {}
             }
 
-        exposed[symbol]["dollar_exposure"] += dollar_exposure
+        exposed[symbol]["total_exposure"] += dollar_exposure
+        exposed[symbol]["exposure_by_etf"][etf] = (
+            exposed[symbol]["exposure_by_etf"].get(etf, 0) + dollar_exposure
+        )
 
     return list(exposed.values())
 
 def group_by_sector(weighted):
-    total = sum(h["dollar_exposure"] for h in weighted)
+    total = sum(h["total_exposure"] for h in weighted)
     sectors = {}
 
     for holding in weighted:
         sector = holding["sector"]
 
         if sector not in sectors:
-            sectors[sector] = 0
+            sectors[sector] = {
+                "sector": sector,
+                "total_exposure": 0,
+                "exposure_by_etf": {}
+            }
 
-        sectors[sector] += holding["dollar_exposure"]
+        sectors[sector]["total_exposure"] += holding["total_exposure"]
+
+        for etf, amount in holding["exposure_by_etf"].items():
+            sectors[sector]["exposure_by_etf"][etf] = (
+                sectors[sector]["exposure_by_etf"].get(etf, 0) + amount
+            )
 
     return [
         {
-            "sector": sector,
-            "dollar_exposure": round(amount, 2),
-            "percent": round((amount / total) * 100, 2)
+            "sector": data["sector"],
+            "total_exposure": round(data["total_exposure"], 2),
+            "percent": round((data["total_exposure"] / total) * 100, 2),
+            "exposure_by_etf": {
+                etf: round(amount, 2)
+                for etf, amount in data["exposure_by_etf"].items()
+            }
         }
-        for sector, amount in sectors.items()
+        for data in sectors.values()
     ]
