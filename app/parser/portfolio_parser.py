@@ -45,7 +45,7 @@ def parse_portfolio(file):
 
     try:
         df["quantity"] = pd.to_numeric(df["quantity"])
-    except:
+    except Exception:
         raise HTTPException(
             status_code=400,
             detail="Invalid portfolio format. Please verify your CSV file."

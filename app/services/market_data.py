@@ -1,4 +1,3 @@
-from typing import Any
 import yfinance as yf
 import time
 from yfinance.exceptions import YFDataException
@@ -18,7 +17,7 @@ def get_sector(symbol):
         time.sleep(0.2)
 
         return sector
-    except:
+    except Exception:
         return "Unknown"
 
 
@@ -77,7 +76,7 @@ def get_all_holdings(portfolio):
                 holding["quantity"] = quantity
 
                 all_holdings.append(holding)
-        except:
+        except Exception:
             continue
 
     return all_holdings
