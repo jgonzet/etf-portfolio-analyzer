@@ -15,4 +15,10 @@ dependencies = [
 [dependency-groups]
 dev = [
     "ipython>=9.15.0",
+    "mypy>=2.3.1",
+    "pandas-stubs>=3.0.5.260730",
 ]
+
+[tool.mypy]
+ignore_missing_imports = true
+disallow_untyped_defs = false

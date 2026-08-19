@@ -2,8 +2,7 @@ import yfinance as yf
 import time
 from yfinance.exceptions import YFDataException
 
-sector_cache = {}
-
+sector_cache: dict[str, str] = {}
 
 def get_sector(symbol):
     if symbol in sector_cache:
@@ -112,6 +111,7 @@ def weight_by_exposure(holdings):
 def group_by_sector(weighted):
     total = sum(h["total_exposure"] for h in weighted)
     sectors = {}
+
 
     for holding in weighted:
         sector = holding["sector"]
