@@ -1,6 +1,7 @@
 import yfinance as yf
 import time
 from yfinance.exceptions import YFDataException
+from app.types import Position, Holding, ExposureBySymbol, SectorExposure
 
 sector_cache: dict[str, str] = {}
 
@@ -53,7 +54,7 @@ def get_etf_holdings(ticker):
     return holdings
 
 
-def get_all_holdings(portfolio):
+def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
     # voy a armar una lista de dicts: un dict por holding
     # 10 holdings por etf
     all_holdings = []
@@ -80,7 +81,7 @@ def get_all_holdings(portfolio):
 
     return all_holdings
 
-def weight_by_exposure(holdings):
+def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
     exposed = {}
 
     for holding in holdings:
@@ -108,7 +109,8 @@ def weight_by_exposure(holdings):
 
     return list(exposed.values())
 
-def group_by_sector(weighted):
+
+def group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
     total = sum(h["total_exposure"] for h in weighted)
     sectors = {}
 

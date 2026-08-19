@@ -1,3 +1,4 @@
+from app.types import Position
 import pandas as pd
 from fastapi import HTTPException
 
@@ -7,7 +8,7 @@ REQUIRED_COLUMNS = [
 ]
 
 
-def parse_portfolio(file):
+def parse_portfolio(file) -> list[Position]:
     df = pd.read_csv(file)
 
     df.columns = [
