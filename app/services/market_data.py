@@ -1,9 +1,20 @@
-import yfinance as yf
 import time
+from typing import cast
+
+import yfinance as yf
 from yfinance.exceptions import YFDataException
-from app.types import Position, Holding, ExposureBySymbol, SectorExposure
+
+from app.types import (
+    Position,
+    RawHolding,
+    Holding,
+    ExposureBySymbol,
+    SectorAccumulator,
+    SectorExposure,
+)
 
 sector_cache: dict[str, str] = {}
+
 
 def get_sector(symbol):
     if symbol in sector_cache:
@@ -23,9 +34,8 @@ def get_sector(symbol):
 
 def get_ticker_info(ticker):
     asset = yf.Ticker(ticker)
-
     info = asset.info
-    
+
     return {
         "ticker": ticker,
         "name": info.get("longName"),
@@ -35,8 +45,7 @@ def get_ticker_info(ticker):
     }
 
 
-
-def get_etf_holdings(ticker):
+def get_etf_holdings(ticker: str) -> list[RawHolding]:
     etf = yf.Ticker(ticker)
     price = etf.info.get("regularMarketPrice") or etf.info.get("previousClose")
 
@@ -51,29 +60,28 @@ def get_etf_holdings(ticker):
     for holding in holdings:
         holding["etf_price"] = price
 
-    return holdings
+    return cast(list[RawHolding], holdings)
 
 
 def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
-    # voy a armar una lista de dicts: un dict por holding
-    # 10 holdings por etf
-    all_holdings = []
+    all_holdings: list[Holding] = []
 
     for position in portfolio:
-        # nivel ETF/ticker
         ticker = position["ticker"]
         quantity = position["quantity"]
 
         try:
-            # nivel holdings: trae 10 holdings por etf
-            holdings = get_etf_holdings(ticker)
+            raw_holdings = get_etf_holdings(ticker)
 
-            for holding in holdings:
-                symbol = holding.get("Symbol")
-                # al holding le agrego sector, etf y quantity 
-                holding["sector"] = get_sector(symbol)
-                holding["etf"] = ticker
-                holding["quantity"] = quantity
+            for raw_holding in raw_holdings:
+                symbol = raw_holding.get("Symbol")
+
+                holding: Holding = {
+                    **raw_holding,
+                    "sector": get_sector(symbol),
+                    "etf": ticker,
+                    "quantity": quantity,
+                }
 
                 all_holdings.append(holding)
         except Exception:
@@ -81,8 +89,9 @@ def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
 
     return all_holdings
 
+
 def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
-    exposed = {}
+    exposed: dict[str, ExposureBySymbol] = {}
 
     for holding in holdings:
         symbol = holding["Symbol"]
@@ -112,8 +121,7 @@ def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
 
 def group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
     total = sum(h["total_exposure"] for h in weighted)
-    sectors = {}
-
+    sectors: dict[str, SectorAccumulator] = {}
 
     for holding in weighted:
         sector = holding["sector"]

@@ -1,6 +1,9 @@
-from app.types import Position
+from typing import cast
+
 import pandas as pd
 from fastapi import HTTPException
+
+from app.types import Position
 
 REQUIRED_COLUMNS = [
     "ticker",
@@ -28,7 +31,6 @@ def parse_portfolio(file) -> list[Position]:
             detail=f"Missing columns: {missing_columns}"
         )
 
-    # esto ta bueno porque busca las columnas que necesitamos e ignora las demas
     df = df[REQUIRED_COLUMNS]
 
     df["ticker"] = (
@@ -52,4 +54,4 @@ def parse_portfolio(file) -> list[Position]:
             detail="Invalid portfolio format. Please verify your CSV file."
         )
 
-    return df.to_dict(orient="records")
+    return cast(list[Position], df.to_dict(orient="records"))
