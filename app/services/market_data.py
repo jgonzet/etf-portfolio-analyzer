@@ -32,6 +32,7 @@ def get_sector(symbol):
         return "Unknown"
 
 
+# el problema con get_ticker_info es que devuelve sector:NULL para etfs
 def get_ticker_info(ticker):
     asset = yf.Ticker(ticker)
     info = asset.info
@@ -45,7 +46,15 @@ def get_ticker_info(ticker):
     }
 
 
+
+
 def get_etf_holdings(ticker: str) -> list[RawHolding]:
+    """ Arma un dict de raw holdings(symbol, name, holding_percent,etf_price) contenidos en un etf
+
+    Example RawHolding:
+        {'Symbol': 'NVDA','Name': 'NVIDIA Corp','Holding Percent': 0.075486995,'etf_price': 701.825}
+    """
+
     etf = yf.Ticker(ticker)
     price = etf.info.get("regularMarketPrice") or etf.info.get("previousClose")
 
@@ -64,6 +73,14 @@ def get_etf_holdings(ticker: str) -> list[RawHolding]:
 
 
 def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
+    """Arma una list[Holding] a partir de un portfolio. Todavia no junta etfs que se repitan.
+
+    Example:
+        {"Symbol": "NVDA", "Name": "NVIDIA Corp", 
+         "Holding Percent": 0.075486995, "etf_price": 701.65, 
+         "sector": "Technology", "etf": "VOO", "quantity": 10}
+    """
+
     all_holdings: list[Holding] = []
 
     for position in portfolio:
@@ -91,6 +108,14 @@ def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
 
 
 def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
+    """Agrupa holdings por símbolo y registra cuánto aporta cada ETF.
+
+    Example:
+        {"symbol": "NVDA", "name": "NVIDIA Corp", "sector": "Technology",
+         "total_exposure": 815.5456732675,
+         "exposure_by_etf": {"VOO": 529.6545004175, "QQQ": 285.89117285}}
+    """
+
     exposed: dict[str, ExposureBySymbol] = {}
 
     for holding in holdings:
