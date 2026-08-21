@@ -27,10 +27,12 @@ class ExposureBySymbol(TypedDict):
     total_exposure: float
     exposure_by_etf: dict[str, float]
 
+
 class SectorAccumulator(TypedDict):
     sector: str
     total_exposure: float
     exposure_by_etf: dict[str, float]
+
 
 class SectorExposure(TypedDict):
     sector: str

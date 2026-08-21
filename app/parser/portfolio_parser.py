@@ -1,8 +1,6 @@
-from typing import cast
-
 import pandas as pd
 from fastapi import HTTPException
-
+from typing import cast
 from app.types import Position
 
 REQUIRED_COLUMNS = [
