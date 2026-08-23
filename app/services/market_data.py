@@ -52,7 +52,7 @@ def get_etf_holdings(ticker: str) -> list[RawHolding]:
     """ Arma un dict de raw holdings(symbol, name, holding_percent,etf_price) contenidos en un etf
 
     Example RawHolding:
-        {'Symbol': 'NVDA','Name': 'NVIDIA Corp','Holding Percent': 0.075486995,'etf_price': 701.825}
+        {'Symbol': 'NVDA','Name': 'NVIDIA Corp','holding_percent': 0.075486995,'etf_price': 701.825}
     """
 
     etf = yf.Ticker(ticker)
@@ -64,6 +64,7 @@ def get_etf_holdings(ticker: str) -> list[RawHolding]:
         raise ValueError(f"No se pudo obtener holdings para {ticker}: {e}")
 
     df = df.reset_index()
+    df = df.rename(columns={"Holding Percent": "holding_percent"})
     holdings = df.to_dict(orient="records")
 
     for holding in holdings:
@@ -77,7 +78,7 @@ def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
 
     Example:
         {"Symbol": "NVDA", "Name": "NVIDIA Corp", 
-         "Holding Percent": 0.075486995, "etf_price": 701.65, 
+         "holding_percent": 0.075486995, "etf_price": 701.65,
          "sector": "Technology", "etf": "VOO", "quantity": 10}
     """
 
@@ -123,7 +124,7 @@ def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
         etf = holding["etf"]
         dollar_exposure = (
             holding["etf_price"]
-            * holding["Holding Percent"]
+            * holding["holding_percent"]
             * holding["quantity"]
         )
 

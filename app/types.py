@@ -6,12 +6,11 @@ class Position(TypedDict):
     quantity: float
 
 
-RawHolding = TypedDict("RawHolding", {
-    "Symbol": str,
-    "Name": str,
-    "Holding Percent": float,
-    "etf_price": float,
-})
+class RawHolding(TypedDict):
+    Symbol: str
+    Name: str
+    holding_percent: float
+    etf_price: float
 
 
 class Holding(RawHolding):
