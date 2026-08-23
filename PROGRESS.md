@@ -43,3 +43,47 @@ Tipar con TypedDicts las estructuras de datos que fluyen por el pipeline del end
 ### Tests
 
 No hay tests automatizados en el proyecto (no se encontró carpeta `tests/` ni archivos de test propios). La validación de este trabajo es únicamente `uv run mypy app/` corriendo en CI.
+
+## 2026-08-23 — Tests unitarios del pipeline de /analyze
+
+### Purpose
+
+Suite de tests unitarios para las cuatro funciones del pipeline de `/analyze` (`parse_portfolio`, `get_all_holdings`, `weight_by_exposure`, `group_by_sector`), y CI actualizado para correrlos. Existe para detectar roturas en la lógica de parseo/agregación sin depender de probar manualmente contra la API real de yfinance.
+
+### Input
+
+- Los mismos inputs que cada función del pipeline ya recibe en producción (ver nota anterior), pero con CSVs y dicts de ejemplo armados a mano en los tests en vez de datos reales.
+- `get_all_holdings` en los tests recibe además `get_etf_holdings` y `get_sector` mockeados (no llama a yfinance).
+
+### Output
+
+- 11 tests (`uv run pytest`), todos pasando.
+- `.github/workflows/ci.yml` (renombrado desde `typecheck.yml`) corre `mypy app/` y `pytest` en cada push/PR a `main`.
+
+### Logic
+
+1. `tests/test_portfolio_parser.py` cubre `parse_portfolio`: CSV válido, columnas faltantes → `HTTPException 400`, `quantity` no numérico → `HTTPException 400`, y normalización de tickers (minúsculas/espacios → mayúsculas sin espacios).
+2. `tests/test_market_data.py` cubre `get_all_holdings` mockeando `get_etf_holdings` y `get_sector` vía `monkeypatch.setattr` sobre el módulo `app.services.market_data` (necesario porque esas funciones se llaman sin calificar dentro del módulo).
+3. `weight_by_exposure` se testea con holdings de dos ETFs (VOO, QQQ) donde el símbolo NVDA se repite en ambos, verificando el cálculo de `dollar_exposure` y que `exposure_by_etf` separe el aporte de cada ETF.
+4. `group_by_sector` se testea con un `list[ExposureBySymbol]` armado directamente (no derivado de `weight_by_exposure`), verificando que se agregue por sector y que los `percent` de todos los sectores sumen 100.
+5. Los montos en dólares se comparan con `pytest.approx` para evitar falsos negativos por imprecisión de floats.
+6. `pyproject.toml` agrega `[tool.pytest.ini_options] pythonpath = ["."]` para que `app` se pueda importar sin importar cómo se invoque `pytest`.
+
+### Important assumptions
+
+- Los mocks de `get_etf_holdings`/`get_sector` asumen que el nombre de esas funciones se resuelve desde el namespace del módulo `market_data` al momento de la llamada — si se refactorizan a imports directos en otro módulo, el `monkeypatch.setattr` actual dejaría de interceptarlas.
+- No hay tests de integración contra la API real de yfinance ni del endpoint `/analyze` vía FastAPI `TestClient` — solo las funciones del pipeline en aislamiento.
+- `mypy` no corre sobre `tests/` (el comando de CI es `mypy app/`), así que el tipado de los tests no está verificado estáticamente.
+
+### Location
+
+- Tests: `tests/test_portfolio_parser.py`, `tests/test_market_data.py`
+- Config de pytest: `pyproject.toml` (`[tool.pytest.ini_options]`)
+- CI: `.github/workflows/ci.yml`
+
+### Tests
+
+- `parse_portfolio`: CSV válido, columnas faltantes, quantity no numérica, normalización de tickers.
+- `get_all_holdings`: agrega `sector`/`etf`/`quantity` correctamente; descarta silenciosamente un ETF cuyo `get_etf_holdings` tira excepción.
+- `weight_by_exposure`: cálculo de exposición en dólares por holding; holding único sin overlap; overlap real de un símbolo en dos ETFs (suma `total_exposure`, separa `exposure_by_etf`).
+- `group_by_sector`: agregación de dos símbolos del mismo sector; `percent` de todos los sectores suma 100.
