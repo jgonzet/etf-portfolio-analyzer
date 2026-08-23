@@ -1,0 +1,41 @@
+import io
+
+import pytest
+from fastapi import HTTPException
+
+from app.parser.portfolio_parser import parse_portfolio
+
+
+def csv_file(text: str) -> io.StringIO:
+    return io.StringIO(text)
+
+
+def test_valid_csv_returns_positions() -> None:
+    portfolio = parse_portfolio(csv_file("ticker,quantity\nVOO,10\nQQQ,5\n"))
+
+    assert portfolio == [
+        {"ticker": "VOO", "quantity": 10},
+        {"ticker": "QQQ", "quantity": 5},
+    ]
+
+
+def test_missing_columns_raises_400() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        parse_portfolio(csv_file("ticker\nVOO\n"))
+
+    assert exc_info.value.status_code == 400
+
+
+def test_non_numeric_quantity_raises_400() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        parse_portfolio(csv_file("ticker,quantity\nVOO,not-a-number\n"))
+
+    assert exc_info.value.status_code == 400
+
+
+def test_ticker_normalized_to_upper_and_stripped() -> None:
+    portfolio = parse_portfolio(
+        csv_file("ticker,quantity\n voo ,10\n  qqq ,5\n")
+    )
+
+    assert [p["ticker"] for p in portfolio] == ["VOO", "QQQ"]
