@@ -38,3 +38,13 @@ class SectorExposure(TypedDict):
     total_exposure: float
     percent: float
     exposure_by_etf: dict[str, float]
+
+
+class LLMAnalysis(TypedDict):
+    summary: str
+    available: bool
+
+
+class AnalyzeResponse(TypedDict):
+    sectors: list[SectorExposure]
+    analysis: LLMAnalysis

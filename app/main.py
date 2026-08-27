@@ -11,6 +11,8 @@ from app.services.market_data import (
     weight_by_exposure,
     group_by_sector
 )
+from app.services.llm import analyze_with_llm
+from app.types import AnalyzeResponse
 
 app = FastAPI()
 
@@ -38,12 +40,11 @@ def etf_holdings(ticker: str):
 @app.post("/analyze")
 async def analyze_portfolio(
     file: UploadFile = File(...)
-):
+) -> AnalyzeResponse:
     portfolio = parse_portfolio(file.file)
     holdings  = get_all_holdings(portfolio) # sale una lista de dicts (holdings)
     weighted  = weight_by_exposure(holdings)
     sectors   = group_by_sector(weighted)
-    
-    # analysis  = analyze_with_llm(sectors)         # por hacer
-    
-    return sectors
+    analysis  = analyze_with_llm(sectors)
+
+    return {"sectors": sectors, "analysis": analysis}
