@@ -34,7 +34,7 @@ def get_sector(symbol):
 
 
 def get_etf_holdings(ticker: str) -> list[RawHolding]:
-    """ Arma un dict de raw holdings(symbol, name, holding_percent,etf_price) contenidos en un etf
+    """ Builds a dict of raw holdings (symbol, name, holding_percent, etf_price) contained in an ETF
 
     Example RawHolding:
         {'Symbol': 'NVDA','Name': 'NVIDIA Corp','holding_percent': 0.075486995,'etf_price': 701.825}
@@ -59,10 +59,10 @@ def get_etf_holdings(ticker: str) -> list[RawHolding]:
 
 
 def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
-    """Arma una list[Holding] a partir de un portfolio. Todavia no junta etfs que se repitan.
+    """Builds a list[Holding] from a portfolio. Does not yet merge ETFs that repeat.
 
     Example:
-        {"Symbol": "NVDA", "Name": "NVIDIA Corp", 
+        {"Symbol": "NVDA", "Name": "NVIDIA Corp",
          "holding_percent": 0.075486995, "etf_price": 701.65,
          "sector": "Technology", "etf": "VOO", "quantity": 10}
     """
@@ -94,7 +94,7 @@ def get_all_holdings(portfolio: list[Position]) -> list[Holding]:
 
 
 def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
-    """Agrupa holdings por símbolo y registra cuánto aporta cada ETF.
+    """Groups holdings by symbol and tracks how much each ETF contributes.
 
     Example:
         {"symbol": "NVDA", "name": "NVIDIA Corp", "sector": "Technology",
