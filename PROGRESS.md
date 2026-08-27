@@ -87,3 +87,50 @@ Suite de tests unitarios para las cuatro funciones del pipeline de `/analyze` (`
 - `get_all_holdings`: agrega `sector`/`etf`/`quantity` correctamente; descarta silenciosamente un ETF cuyo `get_etf_holdings` tira excepción.
 - `weight_by_exposure`: cálculo de exposición en dólares por holding; holding único sin overlap; overlap real de un símbolo en dos ETFs (suma `total_exposure`, separa `exposure_by_etf`).
 - `group_by_sector`: agregación de dos símbolos del mismo sector; `percent` de todos los sectores suma 100.
+
+## 2026-08-27 — Cierre del MVP: análisis con LLM (Ollama), limpieza, manejo de errores y Dockerfile
+
+### Purpose
+
+Cerrar el MVP: agregar el análisis cualitativo con LLM que faltaba en `/analyze`, sacar las rutas de debug del contrato público, blindar el pipeline contra fallos no manejados, y dejar la app containerizada. Existe para pasar de "el pipeline calcula números pero no hay insight, ni manejo de errores, ni forma de deployarlo" a un MVP demoable y portable.
+
+### Input
+
+- `/analyze` sigue recibiendo lo mismo: un CSV (`ticker`, `quantity`) vía `multipart/form-data`.
+- Nuevo: variables de entorno `OLLAMA_HOST` (default `http://localhost:11434`) y `OLLAMA_MODEL` (default `llama3.1`), leídas en el momento de cada llamada al LLM.
+
+### Output
+
+- `/analyze` devuelve `AnalyzeResponse`: `{"sectors": [...], "analysis": {"summary": str, "available": bool}}` en vez de la lista de sectores sola.
+- `/upload`, `/ticker/{ticker}` y `/holdings/{ticker}` ya no existen — `/analyze` y el health check (`/`) son las únicas rutas.
+- Una imagen Docker de la app (construida y probada localmente, no publicada en ningún registry).
+
+### Logic
+
+1. `app/services/llm.py`: `analyze_with_llm(sectors)` arma un prompt con criterio explícito de diversificación (constante `CONCENTRATION_THRESHOLD_PERCENT = 35.0`) y llama a `ollama.Client(host, timeout=30).chat(model, ...)`; un `except Exception` amplio devuelve `{"available": False, "summary": "..."}` en vez de dejar que el fallo llegue a la ruta.
+2. `app/main.py` conecta `get_all_holdings → weight_by_exposure → group_by_sector → analyze_with_llm`, envuelve el paso de datos de mercado en try/except (`HTTPException(502)`), y si `sectors` queda vacío también devuelve `502` en vez de una respuesta vacía silenciosa.
+3. `group_by_sector` (`market_data.py`) suma un guard: `percent` da `0.0` en vez de `ZeroDivisionError` cuando la exposición total es cero.
+4. Se eliminaron `/upload`, `/ticker/{ticker}`, `/holdings/{ticker}` y la función `get_ticker_info` (quedaba huérfana).
+5. Limpieza de archivos sueltos: `app/ejemplo.py`, `data/sample copy.csv`, `main.py` de raíz (boilerplate de `uv init`).
+6. `Dockerfile` nuevo (`python:3.12-slim` + `uv sync --frozen --no-dev`) solo para la app — Ollama nunca se bundlea, la conexión es siempre externa vía `OLLAMA_HOST`/`OLLAMA_MODEL` en runtime, porque app y Ollama están pensados para vivir en máquinas separadas.
+
+### Important assumptions
+
+- Ollama tiene que estar accesible en `OLLAMA_HOST` con `OLLAMA_MODEL` ya descargado (`ollama pull llama3.1`); si no está disponible, `/analyze` responde `200` con `analysis.available: false`, nunca rompe por esto.
+- La primera llamada a un modelo que no está cargado en memoria de Ollama puede tardar bastante más que el timeout de 30s del cliente (carga en frío) — es esperado, no un bug; las llamadas siguientes son rápidas (~2s).
+- El prompt evita a propósito recomendar tickers/ETFs concretos — queda como mejora futura (necesitaría un catálogo de instrumentos por sector), no implementada.
+- El destino de deploy de Ollama en la nube sigue sin definir (candidato: Oracle Cloud free tier) — el Dockerfile solo prueba que la app es portable, no despliega nada.
+- El frontend queda deliberadamente pospuesto; la forma de `AnalyzeResponse` (`{sectors, analysis}`) está pensada para que un frontend futuro la consuma sin requerir cambios en el backend.
+- No se agregaron tests nuevos para este trabajo (por convención del proyecto: no se escriben tests salvo pedido explícito).
+
+### Location
+
+- Análisis LLM: `app/services/llm.py` (`analyze_with_llm`, `_build_prompt`, `CONCENTRATION_THRESHOLD_PERCENT`)
+- Tipos de respuesta: `app/types.py` (`LLMAnalysis`, `AnalyzeResponse`)
+- Endpoint: `app/main.py` (`/analyze`, únicas rutas: `/` y `/analyze`)
+- Guard de división: `app/services/market_data.py` (`group_by_sector`)
+- Containerización: `Dockerfile` (raíz del proyecto)
+
+### Tests
+
+No se agregaron tests automatizados nuevos — los 11 tests existentes en `tests/` siguen pasando sin cambios (no tocan las rutas eliminadas ni el código de LLM). La verificación de este trabajo fue manual: `mypy`/`pytest` en cada etapa, smoke tests de `/analyze` vía `curl` con Ollama arriba y abajo, y `docker build` + `docker run` con chequeo del health check. Quedan anotados como casos a cubrir más adelante (no implementados): `analyze_with_llm` con `ollama.Client` mockeado (éxito y excepción), `group_by_sector` con `total_exposure` todo en cero, y un test con `TestClient` para el `502` de `/analyze`.
