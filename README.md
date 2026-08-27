@@ -34,9 +34,6 @@ Para desarrollo local: instalar Ollama, correr `ollama serve` (o el servicio sys
 | Método | Path | Qué hace | Uso |
 |---|---|---|---|
 | `GET` | `/` | Health check. | API |
-| `POST` | `/upload` | Parsea un CSV de portfolio (`ticker`, `quantity`) y devuelve las posiciones. | Debug/desarrollo |
-| `GET` | `/ticker/{ticker}` | Info básica de un ticker individual. | Debug/desarrollo |
-| `GET` | `/holdings/{ticker}` | Holdings reales de un ETF (los ~10 principales, vía yfinance). | Debug/desarrollo |
 | `POST` | `/analyze` | Pipeline completo: sube un portfolio, devuelve la exposición agregada por sector y un análisis cualitativo generado por LLM. | API |
 
 ## Data pipeline

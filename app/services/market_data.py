@@ -32,21 +32,6 @@ def get_sector(symbol):
         return "Unknown"
 
 
-# el problema con get_ticker_info es que devuelve sector:NULL para etfs
-def get_ticker_info(ticker):
-    asset = yf.Ticker(ticker)
-    info = asset.info
-
-    return {
-        "ticker": ticker,
-        "name": info.get("longName"),
-        "sector": info.get("sector"),
-        "currency": info.get("currency"),
-        "price": info.get("regularMarketPrice") or info.get("previousClose")
-    }
-
-
-
 
 def get_etf_holdings(ticker: str) -> list[RawHolding]:
     """ Arma un dict de raw holdings(symbol, name, holding_percent,etf_price) contenidos en un etf
