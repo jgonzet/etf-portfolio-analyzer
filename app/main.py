@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File
 
 from app.parser.portfolio_parser import (
     parse_portfolio
@@ -24,9 +24,21 @@ async def analyze_portfolio(
     file: UploadFile = File(...)
 ) -> AnalyzeResponse:
     portfolio = parse_portfolio(file.file)
-    holdings  = get_all_holdings(portfolio) # sale una lista de dicts (holdings)
-    weighted  = weight_by_exposure(holdings)
-    sectors   = group_by_sector(weighted)
-    analysis  = analyze_with_llm(sectors)
+
+    try:
+        holdings = get_all_holdings(portfolio) # sale una lista de dicts (holdings)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"No se pudo obtener datos de mercado: {e}")
+
+    weighted = weight_by_exposure(holdings)
+    sectors  = group_by_sector(weighted)
+
+    if not sectors:
+        raise HTTPException(
+            status_code=502,
+            detail="No se pudo obtener holdings para ningún ETF del portfolio.",
+        )
+
+    analysis = analyze_with_llm(sectors)
 
     return {"sectors": sectors, "analysis": analysis}

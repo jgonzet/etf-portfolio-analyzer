@@ -155,7 +155,7 @@ def group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
         {
             "sector": data["sector"],
             "total_exposure": round(data["total_exposure"], 2),
-            "percent": round((data["total_exposure"] / total) * 100, 2),
+            "percent": round((data["total_exposure"] / total) * 100, 2) if total else 0.0,
             "exposure_by_etf": {
                 etf: round(amount, 2)
                 for etf, amount in data["exposure_by_etf"].items()
