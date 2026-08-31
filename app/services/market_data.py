@@ -131,6 +131,12 @@ def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
 
 
 def group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
+    """Aggregates per-symbol exposure into per-sector totals, with each sector's share of the portfolio.
+
+    Example:
+        {"sector": "Technology", "total_exposure": 1101.44, "percent": 62.5,
+         "exposure_by_etf": {"VOO": 815.55, "QQQ": 285.89}}
+    """
     total = sum(h["total_exposure"] for h in weighted)
     sectors: dict[str, SectorAccumulator] = {}
 
