@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from app.parser.portfolio_parser import (
@@ -13,11 +17,19 @@ from app.services.market_data import (
 from app.services.llm import analyze_with_llm
 from app.types import AnalyzeResponse
 
+STATIC_DIR = Path(__file__).parent / "static"
+
 app = FastAPI()
 
-@app.get("/")
-def root():
+
+@app.get("/health")
+def health():
     return {"status": "ok"}
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.post("/analyze")
@@ -44,3 +56,6 @@ async def analyze_portfolio(
     analysis = await run_in_threadpool(analyze_with_llm, sectors)
 
     return {"sectors": sectors, "analysis": analysis}
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

@@ -20,6 +20,17 @@ uv sync
 uv run uvicorn app.main:app --reload
 ```
 
+Then open `http://localhost:8000` for the web UI, or call the API directly.
+
+### Frontend
+
+A minimal static frontend (plain HTML/CSS/JS, no framework) is served by the same FastAPI app at `/`, with assets under `/static`. It offers two ways to submit a portfolio, both hitting `POST /analyze`:
+
+- Upload a CSV file with `ticker` and `quantity` columns.
+- Fill the two columns by hand in a small table (the browser builds the CSV and sends it the same way).
+
+Source: `app/static/` (`index.html`, `style.css`, `app.js`).
+
 ### LLM configuration (Ollama)
 
 The `/analyze` endpoint calls an [Ollama](https://ollama.com) instance to generate the qualitative analysis. Environment variables:
@@ -35,8 +46,9 @@ For local development: install Ollama, run `ollama serve` (or the systemd servic
 
 | Method | Path | What it does | Usage |
 |---|---|---|---|
-| `GET` | `/` | Health check. | API |
-| `POST` | `/analyze` | Full pipeline: uploads a portfolio, returns the aggregated exposure by sector and a qualitative LLM-generated analysis. | API |
+| `GET` | `/` | Serves the web UI (`index.html`). | Browser |
+| `GET` | `/health` | Health check. | API |
+| `POST` | `/analyze` | Full pipeline: uploads a portfolio, returns the aggregated exposure by sector and a qualitative LLM-generated analysis. | API / Browser |
 
 ## Data pipeline
 

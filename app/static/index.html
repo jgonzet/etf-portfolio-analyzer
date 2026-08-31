@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETF Portfolio Analyzer</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <main>
+    <h1>ETF Portfolio Analyzer</h1>
+    <p class="lead">
+      Cargá tu portfolio de ETFs y obtené la exposición real agregada por sector,
+      con el overlap entre ETFs ya contemplado.
+    </p>
+
+    <form id="portfolio-form">
+      <div class="mode-switch" role="tablist">
+        <label>
+          <input type="radio" name="mode" value="csv" checked />
+          Subir CSV
+        </label>
+        <label>
+          <input type="radio" name="mode" value="manual" />
+          Cargar a mano
+        </label>
+      </div>
+
+      <section id="csv-panel" class="panel">
+        <label for="csv-file">Archivo CSV con columnas <code>ticker</code> y <code>quantity</code></label>
+        <input type="file" id="csv-file" accept=".csv,text/csv" />
+      </section>
+
+      <section id="manual-panel" class="panel" hidden>
+        <table id="manual-table">
+          <thead>
+            <tr>
+              <th>ticker</th>
+              <th>quantity</th>
+              <th aria-label="acciones"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <button type="button" id="add-row" class="secondary">+ fila</button>
+      </section>
+
+      <button type="submit" id="submit-btn">Analizar</button>
+    </form>
+
+    <p id="status" role="status" hidden></p>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <section id="results" hidden>
+      <h2>Exposición por sector</h2>
+      <table id="sectors-table">
+        <thead>
+          <tr>
+            <th>Sector</th>
+            <th class="num">%</th>
+            <th class="num">Exposición (USD)</th>
+            <th>ETFs</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <h2>Análisis</h2>
+      <p id="analysis-unavailable" class="notice" hidden></p>
+      <pre id="analysis-summary"></pre>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
