@@ -10,6 +10,7 @@ Known pending items:
 - `get_etf_holdings` only fetches the top 10 holdings per ETF (a limitation of the data source, yfinance) — real exposure may be higher than calculated if the ETF has more relevant positions outside the top 10.
 - The LLM analysis gives qualitative direction (which sector to reduce/increase) but doesn't suggest specific tickers or ETFs. A future improvement is maintaining a catalog/cache of instruments by sector to be able to suggest concrete rebalancing alternatives.
 - Deploying Ollama on a production server (candidate: Oracle Cloud free tier) is still undefined.
+- Improve the LLM layer to produce a sharper insight, possibly with a multi-agent system (work parked on the `llm/prompt-and-agents` branch).
 
 ## How to run it
 
