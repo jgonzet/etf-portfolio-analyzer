@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, UploadFile, File
+from starlette.concurrency import run_in_threadpool
 
 from app.parser.portfolio_parser import (
     parse_portfolio
@@ -23,6 +24,7 @@ def root():
 async def analyze_portfolio(
     file: UploadFile = File(...)
 ) -> AnalyzeResponse:
+    
     portfolio = parse_portfolio(file.file)
 
     try:
@@ -39,6 +41,6 @@ async def analyze_portfolio(
             detail="No se pudo obtener holdings para ningún ETF del portfolio.",
         )
 
-    analysis = analyze_with_llm(sectors)
+    analysis = await run_in_threadpool(analyze_with_llm, sectors)
 
     return {"sectors": sectors, "analysis": analysis}
