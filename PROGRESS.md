@@ -134,3 +134,47 @@ Cerrar el MVP: agregar el análisis cualitativo con LLM que faltaba en `/analyze
 ### Tests
 
 No se agregaron tests automatizados nuevos — los 11 tests existentes en `tests/` siguen pasando sin cambios (no tocan las rutas eliminadas ni el código de LLM). La verificación de este trabajo fue manual: `mypy`/`pytest` en cada etapa, smoke tests de `/analyze` vía `curl` con Ollama arriba y abajo, y `docker build` + `docker run` con chequeo del health check. Quedan anotados como casos a cubrir más adelante (no implementados): `analyze_with_llm` con `ollama.Client` mockeado (éxito y excepción), `group_by_sector` con `total_exposure` todo en cero, y un test con `TestClient` para el `502` de `/analyze`.
+
+## 2026-09-01 — LLM en threadpool + frontend estático mínimo
+
+### Purpose
+
+Dos cambios: (1) que la llamada bloqueante al LLM en `/analyze` no congele el event loop de FastAPI mientras Ollama responde; (2) una UI web mínima servida por la misma app, para usar el analizador sin depender de `curl`.
+
+### Input
+
+- Threadpool: sin cambios. `/analyze` sigue recibiendo un CSV (`ticker`, `quantity`) por `multipart/form-data`.
+- Frontend: el usuario carga el portfolio desde el navegador, subiendo un CSV o tipeando filas en una tabla de dos columnas.
+
+### Output
+
+- Threadpool: sin cambio de contrato. `/analyze` devuelve el mismo `AnalyzeResponse`.
+- Frontend: `GET /` sirve `index.html`, assets en `/static`. El health check se movió de `/` a `GET /health`. La página renderiza la tabla de exposición por sector (ordenada por %) y el bloque de análisis del LLM.
+
+### Logic
+
+1. `analyze_portfolio` es `async` y antes llamaba `analyze_with_llm(sectors)` de forma directa y bloqueante. Ahora usa `await run_in_threadpool(analyze_with_llm, sectors)`: la llamada sync a Ollama corre en un hilo del pool y el event loop queda libre. `llm.py` no cambió.
+2. `main.py` define `STATIC_DIR = app/static`, monta `StaticFiles` en `/static`, sirve `index.html` con `FileResponse` en `/`, y expone el health check en `/health`.
+3. `index.html` tiene dos modos por radio ("Subir CSV" / "Cargar a mano"); el modo manual usa una `<table>` con filas ticker/quantity (agregar / borrar fila).
+4. `app.js`: al enviar arma un `File`. En modo CSV usa el archivo elegido; en modo manual construye el string CSV (`ticker,quantity\n...`) desde la tabla y lo envuelve en un `File`. Siempre hace `POST /analyze` con `FormData` campo `file` — mismo contrato que subir un archivo, sin cambios de backend.
+5. La respuesta se renderiza: sectores ordenados por `percent` desc, montos en USD, ETFs = keys de `exposure_by_etf`; `analysis.summary` va a un `<pre>`, con aviso atenuado si `analysis.available` es `false`. Errores 400/502 muestran el `detail` del JSON.
+
+### Important assumptions
+
+- El threadpool de Starlette/AnyIO tiene ~40 hilos: suficiente acá, no pensado para alta concurrencia.
+- El frontend asume mismo origen que la API (sin CORS). Los estáticos entran en la imagen Docker porque el `Dockerfile` ya hace `COPY app ./app`.
+- Mover el health check a `/health` es un cambio de contrato: un chequeo externo que apuntara a `/` hay que actualizarlo (el `Dockerfile` no tiene `HEALTHCHECK`, CI no lo usa).
+- El modo manual arma el CSV sin escapar comas/comillas — los tickers son alfanuméricos simples.
+- La primera llamada al LLM con modelo frío puede exceder el timeout de 30s de `llm.py`: esperado.
+
+### Location
+
+- Threadpool: `app/main.py` (`analyze_portfolio`).
+- Frontend backend: `app/main.py` (`STATIC_DIR`, `index`, `health`, `app.mount`).
+- Estáticos: `app/static/index.html`, `app/static/style.css`, `app/static/app.js`.
+- Docs: `README.md` (sección "Frontend", tabla de endpoints).
+- Commits: `2143d0e` (threadpool), `550d94d` (frontend).
+
+### Tests
+
+Sin tests automatizados nuevos; los 11 existentes siguen pasando (no tocan `/` ni el código nuevo). Verificación manual: `mypy app/` y `pytest` verdes; `curl` a `/`, `/health`, `/static/*` → 200, `/analyze` con `data/sample.csv` → 200 con sectores + análisis, CSV sin columna → 400; browser headless vía CDP → toggle CSV/manual y carga manual (`VOO 10 / QQQ 5`) + Analizar renderizan tabla y análisis OK (único error de consola: `favicon.ico` 404, inofensivo). Sin cubrir automáticamente: `analyze_with_llm` en threadpool, render del frontend, y el modo "Subir CSV" por clic real (solo probado por `curl`).
