@@ -13,6 +13,12 @@ Known pending items:
 - Fetching ETF holdings from yfinance is slow: a portfolio of 10–20 ETFs takes several minutes per `/analyze` call. Add a local cache of ETF holdings (and sector lookups) so repeated analyses don't re-hit the yfinance API. Especially needed for LLM prompt experimentation, where the market data stays constant and only the prompt changes.
 - Improve the LLM layer to produce a sharper insight, possibly with a multi-agent system (work parked on the `llm/prompt-and-agents` branch). Direction: keep every deterministic step in Python (sorting sectors by `percent`, flagging which ones exceed `CONCENTRATION_THRESHOLD_PERCENT`) and hand it to the model as resolved facts; the LLM should only interpret the labeled data and phrase the diversification recommendation, never rank or compare numbers. Concretely in `_build_prompt`: sort `sectors` by `percent` descending before building the lines; add an explicit per-sector "exceeds / within threshold" flag to each line; reword the instructions to drop "identify" and "check if above the threshold" (already resolved in the data) and ask only for interpretation and direction.
 
+Containerization / deploy (none of these block the current MVP; tackle them when working on deploy):
+- Resolve how the app container reaches Ollama. Ollama currently runs on the host, not in a container, so `OLLAMA_HOST=localhost` won't work from inside the container (needs `host.docker.internal`, the host IP, a shared Docker network, or Ollama in its own container).
+- Add a `.dockerignore`.
+- Add a `HEALTHCHECK` to the `Dockerfile` hitting `/health` (the health check moved off `/` when the web UI was added).
+- Run the process as a non-root user in the `Dockerfile`.
+
 ## How to run it
 
 ```bash
