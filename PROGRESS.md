@@ -226,31 +226,30 @@ Evitar re-pegarle a yfinance en cada `/analyze`. Un portfolio de 10–20 ETFs ta
 - Verificación manual: `uv run mypy` + `pytest` verdes (19); smoke con provider stubbeado → 2da llamada no re-fetchea, se crea el JSON, fallback a dato viejo con `ttl` vencido, `raise` sin copia previa.
 - La orquestación de `market_data.py` (`get_etf_holdings` / `get_sector` con cache) todavía no tiene tests de integración automatizados — anotado en "Known pending items" del `README.md`.
 
-## 2026-09-03 — CI: mypy sobre todo el repo (app + tests)
+## 2026-09-03 — CI: mypy sobre app + tests (antes solo app)
 
 ### Purpose
 
-Hasta ahora CI corría `uv run mypy app/`, así que el tipado de `tests/` no se verificaba en ningún lado (la entrada del 2026-08-23 lo anotaba como limitación, no fue una decisión deliberada). Como el proyecto usa TypedDicts que también aparecen en los tests, se extiende el chequeo a todo el código versionado.
+CI corría `uv run mypy app/`, así que el tipado de `tests/` (que también usa los TypedDicts del proyecto) no se verificaba. Se extiende el chequeo a todo el código versionado. No había sido una decisión deliberada — la entrada del 2026-08-23 lo anotaba como limitación.
 
 ### Input / Output
 
-Sin cambios de runtime. Solo config de tooling.
+Solo config de tooling; sin cambios de runtime.
 
 ### Logic
 
-1. `pyproject.toml` `[tool.mypy]` agrega `files = ["app", "tests"]` — una única fuente de verdad para el alcance de mypy.
-2. `.github/workflows/ci.yml` cambia el step de `uv run mypy app/` a `uv run mypy` (sin path): toma el alcance de `pyproject.toml`. Correr `uv run mypy` local chequea exactamente lo mismo que CI.
-3. Los `.py` versionados hoy viven todos en `app/` y `tests/` (13 archivos); no hay otros directorios con código Python.
+1. `pyproject.toml` `[tool.mypy]` → `files = ["app", "tests"]` (única fuente de verdad del alcance).
+2. `.github/workflows/ci.yml`: el step pasa de `uv run mypy app/` a `uv run mypy` (sin path, toma el alcance de `pyproject.toml`). Correr `uv run mypy` local = lo mismo que CI.
 
 ### Important assumptions
 
-- Sigue siendo tipado incremental: `disallow_untyped_defs = false`, así que funciones sin anotar (varias en los tests) no se chequean; sí se valida consistencia donde hay anotaciones.
-- Si se agrega código Python fuera de `app/` y `tests/` (ej. `scripts/`), hay que sumarlo a `files` en `pyproject.toml`.
+- Sigue siendo tipado incremental (`disallow_untyped_defs = false`): funciones sin anotar no se chequean.
+- Código Python nuevo fuera de `app/` y `tests/` (ej. `scripts/`) hay que sumarlo a `files`.
 
 ### Location
 
-- `pyproject.toml` (`[tool.mypy] files`), `.github/workflows/ci.yml` (step "Run mypy").
+`pyproject.toml` (`[tool.mypy] files`), `.github/workflows/ci.yml` (step "Run mypy"). Commit `5a9134f`.
 
 ### Tests
 
-- `uv run mypy` → 13 archivos, sin errores. `pytest` 19 verdes.
+`uv run mypy` → 13 archivos sin errores; `pytest` 19 verdes.
