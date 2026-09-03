@@ -1,9 +1,10 @@
-import time
+import logging
+import os
+from pathlib import Path
 from typing import cast
 
-import yfinance as yf
-from yfinance.exceptions import YFDataException
-
+from app.services import market_data_provider as provider
+from app.services.cache import CacheBackend, JsonFileCache
 from app.types import (
     Position,
     RawHolding,
@@ -13,49 +14,63 @@ from app.types import (
     SectorExposure,
 )
 
-sector_cache: dict[str, str] = {}
+logger = logging.getLogger(__name__)
+
+CACHE_ENABLED = os.environ.get("ETF_CACHE_ENABLED", "1").lower() not in ("0", "false", "no")
+CACHE_DIR = Path(os.environ.get("ETF_CACHE_DIR", ".cache"))
+CACHE_TTL_SECONDS = float(os.environ.get("ETF_CACHE_TTL_SECONDS", 3 * 24 * 60 * 60))  # 3 days
+
+_holdings_cache: CacheBackend = JsonFileCache(CACHE_DIR / "etf_holdings.json", CACHE_TTL_SECONDS)
+_sector_cache: CacheBackend = JsonFileCache(CACHE_DIR / "sectors.json", CACHE_TTL_SECONDS)
 
 
-def get_sector(symbol):
-    if symbol in sector_cache:
-        return sector_cache[symbol]
+def get_sector(symbol: str) -> str:
+    """Return a symbol's sector, cached on disk. Falls back to "Unknown" on failure."""
+    if CACHE_ENABLED:
+        cached = _sector_cache.get(symbol)
+        if cached is not None:
+            return cast(str, cached)
 
     try:
-        asset = yf.Ticker(symbol)
-        sector = asset.info.get("sector", "Unknown")
-        sector_cache[symbol] = sector
-
-        time.sleep(0.2)
-
-        return sector
+        sector = provider.fetch_sector(symbol)
     except Exception:
+        if CACHE_ENABLED:
+            stale = _sector_cache.get_stale(symbol)
+            if stale is not None:
+                return cast(str, stale)
         return "Unknown"
 
+    if CACHE_ENABLED:
+        _sector_cache.set(symbol, sector)
+    return sector
 
 
 def get_etf_holdings(ticker: str) -> list[RawHolding]:
-    """ Builds a dict of raw holdings (symbol, name, holding_percent, etf_price) contained in an ETF
+    """Return an ETF's holdings, cached on disk with a TTL.
 
-    Example RawHolding:
-        {'Symbol': 'NVDA','Name': 'NVIDIA Corp','holding_percent': 0.075486995,'etf_price': 701.825}
+    On a failed refetch of an expired entry, serves the stale copy and logs a
+    warning instead of failing.
     """
-
-    etf = yf.Ticker(ticker)
-    price = etf.info.get("regularMarketPrice") or etf.info.get("previousClose")
+    if CACHE_ENABLED:
+        cached = _holdings_cache.get(ticker)
+        if cached is not None:
+            return cast(list[RawHolding], cached)
 
     try:
-        df = etf.funds_data.top_holdings
-    except YFDataException as e:
-        raise ValueError(f"No se pudo obtener holdings para {ticker}: {e}")
+        holdings = provider.fetch_etf_holdings(ticker)
+    except Exception:
+        if CACHE_ENABLED:
+            stale = _holdings_cache.get_stale(ticker)
+            if stale is not None:
+                logger.warning(
+                    "Serving stale cached holdings for %s (refetch failed)", ticker
+                )
+                return cast(list[RawHolding], stale)
+        raise
 
-    df = df.reset_index()
-    df = df.rename(columns={"Holding Percent": "holding_percent"})
-    holdings = df.to_dict(orient="records")
-
-    for holding in holdings:
-        holding["etf_price"] = price
-
-    return cast(list[RawHolding], holdings)
+    if CACHE_ENABLED:
+        _holdings_cache.set(ticker, holdings)
+    return holdings
 
 
 def get_all_holdings(portfolio: list[Position]) -> list[Holding]:

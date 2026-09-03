@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ETF holdings / sector lookup cache (also matched by `.cache` above)
+.cache/
