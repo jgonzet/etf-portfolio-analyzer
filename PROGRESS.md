@@ -73,7 +73,7 @@ Suite de tests unitarios para las cuatro funciones del pipeline de `/analyze` (`
 
 - Los mocks de `get_etf_holdings`/`get_sector` asumen que el nombre de esas funciones se resuelve desde el namespace del módulo `market_data` al momento de la llamada — si se refactorizan a imports directos en otro módulo, el `monkeypatch.setattr` actual dejaría de interceptarlas.
 - No hay tests de integración contra la API real de yfinance ni del endpoint `/analyze` vía FastAPI `TestClient` — solo las funciones del pipeline en aislamiento.
-- `mypy` no corre sobre `tests/` (el comando de CI es `mypy app/`), así que el tipado de los tests no está verificado estáticamente.
+- `mypy` no corre sobre `tests/` (el comando de CI es `mypy app/`), así que el tipado de los tests no está verificado estáticamente. — *Resuelto 2026-09-03: CI ahora corre `uv run mypy` con `files = ["app", "tests"]` en `pyproject.toml`.*
 
 ### Location
 
@@ -223,5 +223,34 @@ Evitar re-pegarle a yfinance en cada `/analyze`. Un portfolio de 10–20 ETFs ta
 
 - Nuevos: `tests/test_cache.py` (8 tests de `JsonFileCache`): roundtrip `set`/`get`; `get` → `None` en clave faltante y en entrada vencida (monkeypatch de `time.time`); `ttl=0` nunca vence; `get_stale` devuelve lo vencido y `None` si nunca se cacheó; JSON corrupto → cache vacío; persistencia entre instancias sobre el mismo path; `numpy.float64` sobrevive el roundtrip vía `_json_safe`.
 - Los 11 tests previos siguen verdes sin tocarlos (monkeypatchean `market_data.get_etf_holdings` / `get_sector`, que siguen existiendo).
-- Verificación manual: `mypy app/` + `pytest` verdes (19); smoke con provider stubbeado → 2da llamada no re-fetchea, se crea el JSON, fallback a dato viejo con `ttl` vencido, `raise` sin copia previa.
+- Verificación manual: `uv run mypy` + `pytest` verdes (19); smoke con provider stubbeado → 2da llamada no re-fetchea, se crea el JSON, fallback a dato viejo con `ttl` vencido, `raise` sin copia previa.
 - La orquestación de `market_data.py` (`get_etf_holdings` / `get_sector` con cache) todavía no tiene tests de integración automatizados — anotado en "Known pending items" del `README.md`.
+
+## 2026-09-03 — CI: mypy sobre todo el repo (app + tests)
+
+### Purpose
+
+Hasta ahora CI corría `uv run mypy app/`, así que el tipado de `tests/` no se verificaba en ningún lado (la entrada del 2026-08-23 lo anotaba como limitación, no fue una decisión deliberada). Como el proyecto usa TypedDicts que también aparecen en los tests, se extiende el chequeo a todo el código versionado.
+
+### Input / Output
+
+Sin cambios de runtime. Solo config de tooling.
+
+### Logic
+
+1. `pyproject.toml` `[tool.mypy]` agrega `files = ["app", "tests"]` — una única fuente de verdad para el alcance de mypy.
+2. `.github/workflows/ci.yml` cambia el step de `uv run mypy app/` a `uv run mypy` (sin path): toma el alcance de `pyproject.toml`. Correr `uv run mypy` local chequea exactamente lo mismo que CI.
+3. Los `.py` versionados hoy viven todos en `app/` y `tests/` (13 archivos); no hay otros directorios con código Python.
+
+### Important assumptions
+
+- Sigue siendo tipado incremental: `disallow_untyped_defs = false`, así que funciones sin anotar (varias en los tests) no se chequean; sí se valida consistencia donde hay anotaciones.
+- Si se agrega código Python fuera de `app/` y `tests/` (ej. `scripts/`), hay que sumarlo a `files` en `pyproject.toml`.
+
+### Location
+
+- `pyproject.toml` (`[tool.mypy] files`), `.github/workflows/ci.yml` (step "Run mypy").
+
+### Tests
+
+- `uv run mypy` → 13 archivos, sin errores. `pytest` 19 verdes.
