@@ -10,7 +10,9 @@ Known pending items:
 - `get_etf_holdings` only fetches the top 10 holdings per ETF (a limitation of the data source, yfinance) — real exposure may be higher than calculated if the ETF has more relevant positions outside the top 10.
 - The LLM analysis gives qualitative direction (which sector to reduce/increase) but doesn't suggest specific tickers or ETFs. A future improvement is maintaining a catalog/cache of instruments by sector to be able to suggest concrete rebalancing alternatives.
 - Deploying Ollama on a production server (candidate: Oracle Cloud free tier) is still undefined.
-- Fetching ETF holdings from yfinance is slow: a portfolio of 10–20 ETFs takes several minutes per `/analyze` call. Add a local cache of ETF holdings (and sector lookups) so repeated analyses don't re-hit the yfinance API. Especially needed for LLM prompt experimentation, where the market data stays constant and only the prompt changes.
+- The ETF-holdings / sector cache (see "Caching" below) refreshes on demand. For a deployed, multi-user setup, add a cron / scheduled job that warms the cache overnight (walk a watchlist and refetch) so no `/analyze` call ever blocks on yfinance.
+- Add a `POST /analyze?refresh=1` query param to bypass the cache for a single request (today the only bypass is the `ETF_CACHE_ENABLED=0` env var, which is global).
+- Turn the yfinance coupling in `app/services/market_data_provider.py` into a formal `MarketDataProvider` interface with more than one implementation, plus a richer data contract that returns the full holdings list instead of only the top 10. The seam already exists in that module; what's missing is the abstraction and picking the replacement API.
 - Improve the LLM layer to produce a sharper insight, possibly with a multi-agent system (work parked on the `llm/prompt-and-agents` branch). Direction: keep every deterministic step in Python (sorting sectors by `percent`, flagging which ones exceed `CONCENTRATION_THRESHOLD_PERCENT`) and hand it to the model as resolved facts; the LLM should only interpret the labeled data and phrase the diversification recommendation, never rank or compare numbers. Concretely in `_build_prompt`: sort `sectors` by `percent` descending before building the lines; add an explicit per-sector "exceeds / within threshold" flag to each line; reword the instructions to drop "identify" and "check if above the threshold" (already resolved in the data) and ask only for interpretation and direction.
 
 Containerization / deploy (none of these block the current MVP; tackle them when working on deploy):
@@ -47,6 +49,20 @@ The `/analyze` endpoint calls an [Ollama](https://ollama.com) instance to genera
 | `OLLAMA_MODEL` | `llama3.1` | Model to use for the analysis. |
 
 For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `analysis.available: false` with a fallback message instead of failing.
+
+### Caching
+
+ETF holdings and sector lookups are cached on disk (one JSON file each, under `ETF_CACHE_DIR`) so repeated analyses don't re-hit yfinance. The cache fills on demand: the first `/analyze` pays the full yfinance cost, later ones with the same ETFs are near-instant. Especially useful for iterating on the LLM prompt, where the market data stays constant.
+
+| Variable | Default | Description |
+|---|---|---|
+| `ETF_CACHE_ENABLED` | `1` | Set to `0` to bypass the cache entirely (always hit yfinance). |
+| `ETF_CACHE_DIR` | `.cache` | Directory for the cache JSON files (relative to the working directory). |
+| `ETF_CACHE_TTL_SECONDS` | `259200` (3 days) | Seconds before a cached entry is considered stale. `0` = never expires. |
+
+To clear the cache, delete the directory: `rm -rf .cache/`. If a stale entry's refetch fails (yfinance down), the old value is served anyway and a warning is logged.
+
+Docker: the cache directory inside the container is ephemeral. Mount a volume at `ETF_CACHE_DIR` to persist it across runs.
 
 ## Endpoints
 
