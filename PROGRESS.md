@@ -178,3 +178,52 @@ Dos cambios: (1) que la llamada bloqueante al LLM en `/analyze` no congele el ev
 ### Tests
 
 Sin tests automatizados nuevos; los 11 existentes siguen pasando (no tocan `/` ni el código nuevo). Verificación manual: `mypy app/` y `pytest` verdes; `curl` a `/`, `/health`, `/static/*` → 200, `/analyze` con `data/sample.csv` → 200 con sectores + análisis, CSV sin columna → 400; browser headless vía CDP → toggle CSV/manual y carga manual (`VOO 10 / QQQ 5`) + Analizar renderizan tabla y análisis OK (único error de consola: `favicon.ico` 404, inofensivo). Sin cubrir automáticamente: `analyze_with_llm` en threadpool, render del frontend, y el modo "Subir CSV" por clic real (solo probado por `curl`).
+
+## 2026-09-03 — Cache en disco de holdings de ETF y lookups de sector
+
+### Purpose
+
+Evitar re-pegarle a yfinance en cada `/analyze`. Un portfolio de 10–20 ETFs tardaba varios minutos por corrida porque se re-descargaba toda la data de mercado (holdings top-10 por ETF + sector por símbolo, con `time.sleep(0.2)` entre lookups). Duele sobre todo al iterar el prompt del LLM, donde la data no cambia y solo cambia el prompt. Existía solo un `sector_cache` en memoria que se perdía al reiniciar. De paso se aisló todo el código acoplado a yfinance en un módulo aparte para que el cache no dependa del formato de la fuente.
+
+### Input
+
+- `get_etf_holdings(ticker: str)` y `get_sector(symbol: str)` en `app/services/market_data.py` — sin cambio de firma para quien las llama (`get_all_holdings`).
+- Config vía env vars, leídas en el import de `market_data.py`: `ETF_CACHE_ENABLED` (default `1`), `ETF_CACHE_DIR` (default `.cache`, relativo al CWD), `ETF_CACHE_TTL_SECONDS` (default `259200` = 3 días; `0` = nunca vence).
+
+### Output
+
+- Sin cambio de contrato: `get_etf_holdings` sigue devolviendo `list[RawHolding]`, `get_sector` devuelve `str`, `/analyze` responde el mismo `AnalyzeResponse`.
+- Efecto lateral: dos archivos JSON en `ETF_CACHE_DIR` (`etf_holdings.json`, `sectors.json`), con forma `{clave: {"value": <dato>, "ts": <epoch>}}`, legibles a mano.
+
+### Logic
+
+1. `app/services/cache.py`: `JsonFileCache` implementa la interfaz `CacheBackend` (Protocol: `get` / `get_stale` / `set`). Carga el archivo a memoria una vez; cada `set` reescribe todo el archivo de forma atómica (`tempfile.mkstemp` + `os.replace`). `get` devuelve `None` si la entrada falta o venció; `get_stale` la devuelve ignorando el vencimiento. `ttl_seconds <= 0` → nunca vence. Serialización tolerante a escalares numpy (`_json_safe`).
+2. `app/services/market_data_provider.py`: única capa acoplada a yfinance. `fetch_etf_holdings` y `fetch_sector` (esta última carga el `time.sleep(0.2)` de rate-limit). Devuelven las formas normalizadas del proyecto; `market_data.py` ya no importa yfinance.
+3. `get_etf_holdings`: si hay valor cacheado no vencido → devolverlo. Si no, `fetch_etf_holdings`; ante excepción, si hay copia vieja → `logger.warning` + servir la vieja; si no → re-lanzar (`get_all_holdings` lo captura con `continue` y saltea ese ETF; si se saltean todos, `main.py` ya devuelve 502). Éxito → cachear.
+4. `get_sector`: misma estructura; el fallback sin copia vieja es `"Unknown"` (como antes, sin cachear el fallo).
+5. El backend JSON está detrás de `CacheBackend` para poder cambiarlo por SQLite / Redis / DB contenerizada sin tocar `market_data.py`.
+
+### Important assumptions
+
+- Refresh **a pedido** (lazy): la primera corrida con un ETF nuevo/vencido paga el costo de yfinance; no hay proceso que precaliente el cache. Un cron de warming queda en el backlog para deploy multiusuario.
+- Las env vars se leen en el import → cambiarlas requiere reiniciar el proceso. Testear el camino `CACHE_ENABLED=False` limpio probablemente pida mover esa lectura a un factory.
+- Se cachea `"Unknown"` cuando yfinance responde pero no clasifica el símbolo (se mantiene el comportamiento previo); solo NO se cachea cuando la llamada tira excepción.
+- El dir del cache dentro del contenedor Docker es efímero (hay que montar un volumen para persistirlo). `.cache/` está en `.gitignore`.
+- `RawHolding` (en `app/types.py`) es el contrato de datos normalizado, pero la salida de `fetch_etf_holdings` sigue siendo un `cast` sin validación real en runtime.
+
+### Location
+
+- Cache genérico: `app/services/cache.py` (`CacheBackend`, `_Entry`, `JsonFileCache`, `_json_safe`).
+- Capa yfinance: `app/services/market_data_provider.py` (`fetch_etf_holdings`, `fetch_sector`).
+- Orquestación cache + provider: `app/services/market_data.py` (`get_etf_holdings`, `get_sector`, constantes `CACHE_*`, singletons `_holdings_cache` / `_sector_cache`).
+- Docs: `README.md` (sección "Caching", tabla de env vars; 3 bullets nuevos en "Known pending items").
+- Commits: `da2e6bc` (cache + tests), `2b424bb` (provider + integración + `.gitignore`), `d7173e2` (README).
+
+### Tests
+
+- Nuevos: `tests/test_cache.py` (8 tests de `JsonFileCache`): roundtrip `set`/`get`; `get` → `None` en clave faltante y en entrada vencida (monkeypatch de `time.time`); `ttl=0` nunca vence; `get_stale` devuelve lo vencido y `None` si nunca se cacheó; JSON corrupto → cache vacío; persistencia entre instancias sobre el mismo path; `numpy.float64` sobrevive el roundtrip vía `_json_safe`.
+- Los 11 tests previos siguen verdes sin tocarlos (monkeypatchean `market_data.get_etf_holdings` / `get_sector`, que siguen existiendo).
+- Verificación manual: `mypy app/` + `pytest` verdes (19); smoke con provider stubbeado → 2da llamada no re-fetchea, se crea el JSON, fallback a dato viejo con `ttl` vencido, `raise` sin copia previa.
+- **Pendiente para sesión aparte** (el usuario quiere trabajarlos con calma; checklist completo en `~/.claude/plans/implementar-el-cache-de-vivid-puppy.md`, sección "Diferido"):
+  - Tests de integración de `market_data.py`: cache hit no re-fetchea; persistencia del JSON; entrada vencida + fetch falla → sirve dato viejo + `logger.warning` (vía `caplog`); sin copia + fetch falla → re-lanza y `get_all_holdings` saltea ese ETF; `CACHE_ENABLED=False` siempre re-fetchea; ídem para `get_sector` (fallback `"Unknown"`).
+  - Ya anotados desde 2026-08-27 y aún sin cubrir: `analyze_with_llm` con `ollama.Client` mockeado (éxito y excepción); `group_by_sector` con `total_exposure` todo en cero; `TestClient` para el `502` de `/analyze`.
