@@ -1,0 +1,90 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app.services.cache import JsonFileCache
+
+
+def test_set_then_get_roundtrips_the_value(tmp_path: Path) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=60)
+
+    cache.set("VOO", [{"Symbol": "NVDA", "holding_percent": 0.3}])
+
+    assert cache.get("VOO") == [{"Symbol": "NVDA", "holding_percent": 0.3}]
+
+
+def test_get_returns_none_for_missing_key(tmp_path: Path) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=60)
+
+    assert cache.get("VOO") is None
+
+
+def test_get_returns_none_once_entry_is_expired(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=10)
+
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    cache.set("VOO", "tech")
+
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_011.0)
+    assert cache.get("VOO") is None
+
+
+def test_ttl_zero_means_entries_never_expire(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=0)
+
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    cache.set("VOO", "tech")
+
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 9_999_999.0)
+    assert cache.get("VOO") == "tech"
+
+
+def test_get_stale_returns_expired_value_but_none_when_never_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=10)
+
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    cache.set("VOO", "tech")
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 2_000.0)
+
+    assert cache.get("VOO") is None
+    assert cache.get_stale("VOO") == "tech"
+    assert cache.get_stale("QQQ") is None
+
+
+def test_corrupt_json_file_is_treated_as_empty_cache(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    path.write_text("{ not valid json", encoding="utf-8")
+
+    cache = JsonFileCache(path, ttl_seconds=60)
+
+    assert cache.get("VOO") is None
+    cache.set("VOO", "tech")
+    assert cache.get("VOO") == "tech"
+
+
+def test_value_persists_across_instances_on_the_same_path(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+
+    JsonFileCache(path, ttl_seconds=60).set("VOO", "tech")
+
+    assert JsonFileCache(path, ttl_seconds=60).get("VOO") == "tech"
+
+
+def test_numpy_scalars_survive_the_json_roundtrip(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    cache = JsonFileCache(path, ttl_seconds=60)
+
+    cache.set("VOO", [{"holding_percent": np.float64(0.075), "etf_price": np.float64(701.8)}])
+
+    reloaded = JsonFileCache(path, ttl_seconds=60).get("VOO")
+    assert reloaded == [{"holding_percent": 0.075, "etf_price": 701.8}]
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(stored["VOO"]["value"][0]["holding_percent"], float)

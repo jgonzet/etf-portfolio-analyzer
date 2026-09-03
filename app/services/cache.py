@@ -1,0 +1,94 @@
+"""File-backed key/value cache with per-entry expiry.
+
+The rest of the app talks to the `CacheBackend` protocol, so the JSON
+implementation here can later be swapped for SQLite / Redis / a containerized
+DB without touching the market-data layer.
+"""
+
+import json
+import os
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Protocol, TypedDict
+
+
+class CacheBackend(Protocol):
+    """Contract every cache implementation must satisfy."""
+
+    def get(self, key: str) -> Any | None: ...
+
+    def get_stale(self, key: str) -> Any | None: ...
+
+    def set(self, key: str, value: Any) -> None: ...
+
+
+class _Entry(TypedDict):
+    """One stored record: the value plus when it was written (epoch seconds)."""
+
+    value: Any
+    ts: float
+
+
+def _json_safe(obj: object) -> object:
+    """Coerce numpy scalars (from pandas' to_dict) to native Python types."""
+    item = getattr(obj, "item", None)
+    if callable(item):
+        return item()
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
+class JsonFileCache:
+    """A `CacheBackend` backed by a single JSON file.
+
+    Loaded into memory once on construction; every `set` rewrites the whole file
+    atomically. `ttl_seconds <= 0` disables expiry (entries never go stale).
+    A missing or corrupt file is treated as an empty cache.
+    """
+
+    def __init__(self, path: Path, ttl_seconds: float) -> None:
+        self._path = path
+        self._ttl = ttl_seconds
+        self._store: dict[str, _Entry] = self._load()
+
+    def _load(self) -> dict[str, _Entry]:
+        try:
+            with self._path.open(encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return data
+
+    def _flush(self) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self._path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(self._store, fh, default=_json_safe)
+            os.replace(tmp, self._path)
+        except BaseException:
+            os.unlink(tmp)
+            raise
+
+    def _is_stale(self, entry: _Entry) -> bool:
+        if self._ttl <= 0:
+            return False
+        return (time.time() - entry["ts"]) > self._ttl
+
+    def get(self, key: str) -> Any | None:
+        """Return the cached value, or None if it is missing or expired."""
+        entry = self._store.get(key)
+        if entry is None or self._is_stale(entry):
+            return None
+        return entry["value"]
+
+    def get_stale(self, key: str) -> Any | None:
+        """Return the cached value ignoring expiry, or None if never cached."""
+        entry = self._store.get(key)
+        return entry["value"] if entry is not None else None
+
+    def set(self, key: str, value: Any) -> None:
+        self._store[key] = {"value": value, "ts": time.time()}
+        self._flush()
