@@ -1,6 +1,13 @@
+import json
+import logging
+from pathlib import Path
+from typing import NoReturn
+
 import pytest
 
 import app.services.market_data as market_data
+from app.services import market_data_provider as provider
+from app.services.cache import JsonFileCache
 from app.services.market_data import get_all_holdings, group_by_sector, weight_by_exposure
 from app.types import ExposureBySymbol, Holding, Position, RawHolding
 
@@ -172,3 +179,173 @@ def test_group_by_sector_percent_adds_up_to_100(
     result = group_by_sector(weighted_two_sectors)
 
     assert sum(s["percent"] for s in result) == pytest.approx(100.0)
+
+
+# --- cache orchestration: get_etf_holdings / get_sector ----------------
+#
+# These exercise the cache wrapper in market_data.py against a mocked
+# market_data_provider. JsonFileCache itself is covered in tests/test_cache.py.
+
+HOLDINGS_VOO: list[RawHolding] = [
+    {"Symbol": "NVDA", "Name": "NVIDIA Corp", "holding_percent": 0.30, "etf_price": 400.0},
+    {"Symbol": "MSFT", "Name": "Microsoft Corp", "holding_percent": 0.20, "etf_price": 400.0},
+]
+
+
+def _raise_value_error(*args: object, **kwargs: object) -> NoReturn:
+    raise ValueError("yfinance unavailable")
+
+
+@pytest.fixture
+def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the module cache singletons at tmp_path and force CACHE_ENABLED on."""
+    monkeypatch.setattr(
+        market_data,
+        "_holdings_cache",
+        JsonFileCache(tmp_path / "etf_holdings.json", market_data.CACHE_TTL_SECONDS),
+    )
+    monkeypatch.setattr(
+        market_data,
+        "_sector_cache",
+        JsonFileCache(tmp_path / "sectors.json", market_data.CACHE_TTL_SECONDS),
+    )
+    monkeypatch.setattr(market_data, "CACHE_ENABLED", True)
+    return tmp_path
+
+
+def test_get_etf_holdings_cache_hit_does_not_refetch(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def fake_fetch(ticker: str) -> list[RawHolding]:
+        calls.append(ticker)
+        return HOLDINGS_VOO
+
+    monkeypatch.setattr(provider, "fetch_etf_holdings", fake_fetch)
+
+    first = market_data.get_etf_holdings("VOO")
+    second = market_data.get_etf_holdings("VOO")
+
+    assert first == second == HOLDINGS_VOO
+    assert calls == ["VOO"]
+
+
+def test_get_etf_holdings_persists_entry_to_cache_file(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_etf_holdings", lambda ticker: HOLDINGS_VOO)
+
+    market_data.get_etf_holdings("VOO")
+
+    stored = json.loads((isolated_cache / "etf_holdings.json").read_text(encoding="utf-8"))
+    assert set(stored) == {"VOO"}
+    assert stored["VOO"]["value"] == HOLDINGS_VOO
+    assert isinstance(stored["VOO"]["ts"], float)
+
+
+def test_get_etf_holdings_serves_stale_and_warns_when_refetch_fails(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    monkeypatch.setattr(provider, "fetch_etf_holdings", lambda ticker: HOLDINGS_VOO)
+    market_data.get_etf_holdings("VOO")
+
+    monkeypatch.setattr(
+        "app.services.cache.time.time",
+        lambda: 1_000.0 + market_data.CACHE_TTL_SECONDS + 1.0,
+    )
+    monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
+
+    with caplog.at_level(logging.WARNING, logger="app.services.market_data"):
+        result = market_data.get_etf_holdings("VOO")
+
+    assert result == HOLDINGS_VOO
+    assert "stale" in caplog.text.lower()
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_get_etf_holdings_reraises_when_nothing_cached_and_fetch_fails(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
+
+    with pytest.raises(ValueError):
+        market_data.get_etf_holdings("QQQ")
+
+
+def test_get_all_holdings_skips_etf_when_fetch_fails_and_no_cache(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
+    monkeypatch.setattr(provider, "fetch_sector", lambda symbol: "Technology")
+
+    result = get_all_holdings([{"ticker": "QQQ", "quantity": 5}])
+
+    assert result == []
+
+
+def test_cache_disabled_refetches_even_with_a_cache_file(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stale_value: list[RawHolding] = [
+        {"Symbol": "OLD", "Name": "Old Corp", "holding_percent": 0.1, "etf_price": 1.0}
+    ]
+    market_data._holdings_cache.set("VOO", stale_value)
+    monkeypatch.setattr(market_data, "CACHE_ENABLED", False)
+
+    calls: list[str] = []
+
+    def fake_fetch(ticker: str) -> list[RawHolding]:
+        calls.append(ticker)
+        return HOLDINGS_VOO
+
+    monkeypatch.setattr(provider, "fetch_etf_holdings", fake_fetch)
+
+    assert market_data.get_etf_holdings("VOO") == HOLDINGS_VOO
+    assert market_data.get_etf_holdings("VOO") == HOLDINGS_VOO
+    assert calls == ["VOO", "VOO"]
+    # the cache file is neither read nor written while disabled
+    assert market_data._holdings_cache.get_stale("VOO") == stale_value
+
+
+def test_get_sector_cache_hit_does_not_refetch(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def fake_fetch(symbol: str) -> str:
+        calls.append(symbol)
+        return "Technology"
+
+    monkeypatch.setattr(provider, "fetch_sector", fake_fetch)
+
+    assert market_data.get_sector("NVDA") == "Technology"
+    assert market_data.get_sector("NVDA") == "Technology"
+    assert calls == ["NVDA"]
+
+
+def test_get_sector_returns_unknown_when_fetch_fails_and_no_stale(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_sector", _raise_value_error)
+
+    assert market_data.get_sector("NVDA") == "Unknown"
+
+
+def test_get_sector_serves_stale_when_fetch_fails(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    monkeypatch.setattr(provider, "fetch_sector", lambda symbol: "Technology")
+    market_data.get_sector("NVDA")
+
+    monkeypatch.setattr(
+        "app.services.cache.time.time",
+        lambda: 1_000.0 + market_data.CACHE_TTL_SECONDS + 1.0,
+    )
+    monkeypatch.setattr(provider, "fetch_sector", _raise_value_error)
+
+    assert market_data.get_sector("NVDA") == "Technology"
