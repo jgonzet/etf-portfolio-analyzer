@@ -253,3 +253,49 @@ Solo config de tooling; sin cambios de runtime.
 ### Tests
 
 `uv run mypy` → 13 archivos sin errores; `pytest` 19 verdes.
+
+## 2026-09-08 — Tests de integración de la orquestación de cache en market_data.py
+
+### Purpose
+
+Cerrar el gap anotado en la entrada del 2026-09-03: `get_etf_holdings` y `get_sector` (la capa que envuelve el cache en disco + el `market_data_provider`) no tenían tests automatizados, solo un smoke manual descartable. Existen para fijar el comportamiento de cada rama de la orquestación (hit, miss, vencido, fallo del provider, cache apagado) sin pegarle a yfinance.
+
+### Input
+
+Ninguno nuevo de runtime. Los tests reciben, vía fixtures de pytest: `tmp_path` (carpeta temporal por test) y `monkeypatch` (para reemplazar los singletons `_holdings_cache` / `_sector_cache` y la constante `CACHE_ENABLED` de `market_data`, y para stubbear `market_data_provider.fetch_etf_holdings` / `fetch_sector`).
+
+### Output
+
+Solo tests. `tests/test_market_data.py` pasa de 8 a 17 tests (1 fixture nueva + 9 casos). Sin cambios en código de producción.
+
+### Logic
+
+1. Fixture `isolated_cache`: apunta los dos singletons de cache a archivos JSON en `tmp_path` (nunca el `.cache/` real) y fuerza `CACHE_ENABLED=True`. `monkeypatch` revierte todo al terminar cada test.
+2. Cada test stubbea el provider con una función que cuenta llamadas o que tira excepción (`_raise_value_error`), y verifica el resultado + los efectos (archivo de cache en disco, `caplog` para el warning).
+3. Vencimiento forzado con `monkeypatch.setattr("app.services.cache.time.time", ...)`: se sella la entrada en `t=1000` y se adelanta el reloj más allá del TTL.
+4. `CACHE_ENABLED=False` se prueba con `monkeypatch.setattr` directo sobre la constante del módulo — funciona sin `importlib.reload` porque las funciones releen la global en cada llamada. El factory de config que se preveía en la entrada del 2026-09-03 terminó **no siendo necesario**.
+
+### Important assumptions
+
+- Los tests dependen de que `market_data.py` lea `CACHE_ENABLED` como global en cada llamada (no capturada en una local). Si eso cambia, el test `test_cache_disabled_refetches_even_with_a_cache_file` deja de ser válido.
+- Se monkeypatchea `app.services.cache.time.time` (no `time.time` global) para forzar vencimiento; asume que `cache.py` importa `time` como módulo.
+- `get_sector` en la rama stale **no loguea** warning (solo `get_etf_holdings` lo hace); el test de stale de sector no verifica `caplog`, es intencional.
+- La aserción de que `ts` es `float` asume que `time.time()` no devuelve un entero exacto (JSON lo cargaría como `int`); en la práctica nunca pasa.
+
+### Location
+
+- Tests: `tests/test_market_data.py`, sección "cache orchestration: get_etf_holdings / get_sector" (fixture `isolated_cache`, constante `HOLDINGS_VOO`, helper `_raise_value_error`, 9 `test_*`).
+- Código bajo test (sin cambios): `app/services/market_data.py` (`get_etf_holdings`, `get_sector`).
+- Docs: `README.md` "Known pending items" — el bullet de "Test coverage gaps" ya no lista la orquestación de cache.
+- Commit: `2250072`.
+
+### Tests
+
+Casos cubiertos (todos con provider stubbeado):
+
+- **holdings**: cache hit no re-fetchea (cuenta de llamadas); un `set` exitoso persiste `{ticker: {"value": [...], "ts": <float>}}` en el JSON; entrada vencida + fetch falla → sirve la vieja + `logger.warning` (verificado con `caplog`); nada cacheado + fetch falla → re-lanza `ValueError`; `get_all_holdings` con ese ticker lo saltea (`continue`) y devuelve `[]`; `CACHE_ENABLED=False` re-fetchea siempre aunque haya archivo, y no escribe el cache.
+- **sector**: cache hit no re-fetchea; sin copia vieja + fetch falla → `"Unknown"`; con copia vieja + fetch falla → devuelve la vieja.
+
+`uv run mypy` → sin errores; `uv run pytest` → 28 verdes.
+
+No cubierto (sigue en "Known pending items"): `analyze_with_llm` con `ollama.Client` mockeado, `group_by_sector` con exposure en cero, `TestClient` para el 502 de `/analyze`.
