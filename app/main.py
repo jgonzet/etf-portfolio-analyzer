@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
@@ -9,11 +10,7 @@ from app.parser.portfolio_parser import (
     parse_portfolio
 )
 
-from app.services.market_data import (
-    get_all_holdings,
-    weight_by_exposure,
-    group_by_sector
-)
+from app.metrics import build_context, run_all
 from app.services.llm import analyze_with_llm
 from app.types import AnalyzeResponse
 
@@ -40,22 +37,29 @@ async def analyze_portfolio(
     portfolio = parse_portfolio(file.file)
 
     try:
-        holdings = get_all_holdings(portfolio) # sale una lista de dicts (holdings)
+        ctx = build_context(portfolio)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"No se pudo obtener datos de mercado: {e}")
 
-    weighted = weight_by_exposure(holdings)
-    sectors  = group_by_sector(weighted)
-
-    if not sectors:
+    if not ctx["holdings"]:
         raise HTTPException(
             status_code=502,
             detail="No se pudo obtener holdings para ningún ETF del portfolio.",
         )
 
-    analysis = await run_in_threadpool(analyze_with_llm, sectors)
+    enriched, metrics_status = run_all(ctx)
 
-    return {"sectors": sectors, "analysis": analysis}
+    analysis = await run_in_threadpool(analyze_with_llm, enriched["sectors"])
+
+    return cast(
+        AnalyzeResponse,
+        {
+            **enriched,
+            "excluded_etfs": ctx["excluded"],
+            "metrics_status": metrics_status,
+            "analysis": analysis,
+        },
+    )
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

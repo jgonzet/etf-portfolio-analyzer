@@ -12,9 +12,35 @@ from typing import cast
 import yfinance as yf
 from yfinance.exceptions import YFDataException
 
-from app.types import RawHolding
+from app.types import AssetClassRaw, EquityHoldingsRaw, FundOperationsRaw, RawHolding
 
 SECTOR_LOOKUP_DELAY_SECONDS = 0.2
+
+
+class ETFNotFoundError(Exception):
+    """Raised when yfinance can't resolve the ticker at all (invalid/delisted)."""
+
+
+class ETFFetchError(Exception):
+    """Raised when the fetch failed for a transient reason (network, timeout, etc.)."""
+
+
+def _classify_fund_data_error(ticker: str, e: Exception, what: str) -> Exception:
+    """Translate a `funds_data` failure into a typed exception.
+
+    Two things mean "this isn't a valid, accessible fund" (`ETFNotFoundError`):
+    `YFDataException` (a real, resolvable ticker that just isn't a fund, e.g.
+    a stock) and an HTTP 404 (the ticker doesn't exist at all — confirmed:
+    yfinance's `.info` swallows this and returns a near-empty dict instead of
+    raising, so `funds_data.*` is the only place this surfaces). Anything else
+    (timeouts, 5xx, connection errors) is a transient `ETFFetchError`.
+    """
+    if isinstance(e, YFDataException):
+        return ETFNotFoundError(f"No se pudo obtener {what} para {ticker}: {e}")
+    status = getattr(getattr(e, "response", None), "status_code", None)
+    if status == 404:
+        return ETFNotFoundError(f"Ticker no encontrado: {ticker}")
+    return ETFFetchError(f"No se pudo obtener {what} para {ticker}: {e}")
 
 
 def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
@@ -30,8 +56,8 @@ def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
 
     try:
         df = etf.funds_data.top_holdings
-    except YFDataException as e:
-        raise ValueError(f"No se pudo obtener holdings para {ticker}: {e}")
+    except Exception as e:
+        raise _classify_fund_data_error(ticker, e, "holdings") from e
 
     df = df.reset_index()
     df = df.rename(columns={"Holding Percent": "holding_percent"})
@@ -53,3 +79,66 @@ def fetch_sector(symbol: str) -> str:
     sector: str = asset.info.get("sector", "Unknown")
     time.sleep(SECTOR_LOOKUP_DELAY_SECONDS)
     return sector
+
+
+def fetch_asset_classes(ticker: str) -> AssetClassRaw:
+    """Fetch an ETF's asset class breakdown from yfinance, as percent (0-100).
+
+    `funds_data.asset_classes` returns fractions (0-1) keyed by
+    `stockPosition`/`bondPosition`/`cashPosition`/`preferredPosition`/
+    `convertiblePosition`/`otherPosition`; convertible/other are dropped as
+    marginal (see docs/insights.md).
+    """
+    etf = yf.Ticker(ticker)
+    try:
+        raw = etf.funds_data.asset_classes
+    except Exception as e:
+        raise _classify_fund_data_error(ticker, e, "asset classes") from e
+
+    return {
+        "stock_pct": raw.get("stockPosition", 0.0) * 100,
+        "bond_pct": raw.get("bondPosition", 0.0) * 100,
+        "cash_pct": raw.get("cashPosition", 0.0) * 100,
+        "preferred_pct": raw.get("preferredPosition", 0.0) * 100,
+    }
+
+
+def fetch_equity_holdings(ticker: str) -> EquityHoldingsRaw:
+    """Fetch an ETF's equity valuation metrics (P/E, P/B, P/S, P/CF) from yfinance.
+
+    `funds_data.equity_holdings` returns a DataFrame with the ticker as the
+    column and metrics as the index, already stored as an inverted yield
+    (e.g. `1 / PE`) rather than the ratio itself — inverted back here.
+    `Median Market Cap`/`3 Year Earnings Growth` come back `<NA>` on the ETFs
+    tested and are dropped (see docs/insights.md).
+    """
+    etf = yf.Ticker(ticker)
+    try:
+        df = etf.funds_data.equity_holdings
+    except Exception as e:
+        raise _classify_fund_data_error(ticker, e, "equity holdings") from e
+
+    column = df[ticker]
+    return {
+        "pe": 1 / float(column["Price/Earnings"]),
+        "pb": 1 / float(column["Price/Book"]),
+        "ps": 1 / float(column["Price/Sales"]),
+        "pcf": 1 / float(column["Price/Cashflow"]),
+    }
+
+
+def fetch_fund_operations(ticker: str) -> FundOperationsRaw:
+    """Fetch an ETF's expense ratio from yfinance, as percent (0-100).
+
+    `funds_data.fund_operations` returns a DataFrame with the ticker as the
+    column and `Annual Report Expense Ratio` (a fraction, 0-1) as one of the
+    index rows.
+    """
+    etf = yf.Ticker(ticker)
+    try:
+        df = etf.funds_data.fund_operations
+    except Exception as e:
+        raise _classify_fund_data_error(ticker, e, "fund operations") from e
+
+    expense_ratio = float(df[ticker]["Annual Report Expense Ratio"])
+    return {"expense_ratio_pct": expense_ratio * 100}

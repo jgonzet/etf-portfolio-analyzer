@@ -89,9 +89,10 @@ def test_get_all_holdings_adds_sector_etf_and_quantity(mock_market_data: None) -
         {"ticker": "QQQ", "quantity": 20},
     ]
 
-    holdings = get_all_holdings(portfolio)
+    holdings, excluded = get_all_holdings(portfolio)
 
     assert len(holdings) == 4
+    assert excluded == []
     nvda_from_voo = next(h for h in holdings if h["Symbol"] == "NVDA" and h["etf"] == "VOO")
     assert nvda_from_voo["sector"] == "Technology"
     assert nvda_from_voo["quantity"] == 10
@@ -104,10 +105,11 @@ def test_get_all_holdings_skips_etf_that_raises(mock_market_data: None) -> None:
         {"ticker": "BAD", "quantity": 5},
     ]
 
-    holdings = get_all_holdings(portfolio)
+    holdings, excluded = get_all_holdings(portfolio)
 
     assert {h["etf"] for h in holdings} == {"VOO"}
     assert len(holdings) == 2
+    assert excluded == [{"ticker": "BAD", "reason": "fetch_error", "detail": "no se pudo obtener holdings"}]
 
 
 # --- weight_by_exposure --------------------------------------------------
@@ -282,9 +284,10 @@ def test_get_all_holdings_skips_etf_when_fetch_fails_and_no_cache(
     monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
     monkeypatch.setattr(provider, "fetch_sector", lambda symbol: "Technology")
 
-    result = get_all_holdings([{"ticker": "QQQ", "quantity": 5}])
+    holdings, excluded = get_all_holdings([{"ticker": "QQQ", "quantity": 5}])
 
-    assert result == []
+    assert holdings == []
+    assert excluded == [{"ticker": "QQQ", "reason": "fetch_error", "detail": "yfinance unavailable"}]
 
 
 def test_cache_disabled_refetches_even_with_a_cache_file(

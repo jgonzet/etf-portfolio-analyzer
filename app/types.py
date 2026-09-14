@@ -1,4 +1,4 @@
-from typing import TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 
 class Position(TypedDict):
@@ -45,6 +45,186 @@ class LLMAnalysis(TypedDict):
     available: bool
 
 
+class ExcludedETF(TypedDict):
+    ticker: str
+    reason: Literal["not_found", "fetch_error"]
+    detail: str
+
+
+# --- overlap --------------------------------------------------------------
+
+
+class SharedHolding(TypedDict):
+    symbol: str
+    sector: str
+    total_exposure: float
+    exposure_by_etf: dict[str, float]
+
+
+class OverlapByETF(TypedDict):
+    etf: str
+    retained_if_removed_pct: float
+    retained_if_removed_usd: float
+
+
+class OverlapResult(TypedDict):
+    shared_holdings: list[SharedHolding]
+
+
+# --- concentration ----------------------------------------------------------
+
+
+class ConcentrationHolding(TypedDict):
+    symbol: str
+    sector: str
+    total_exposure: float
+    pct_of_portfolio: float
+    etf_count: int
+    exposure_by_etf: dict[str, float]
+
+
+class ConcentrationResult(TypedDict):
+    holdings: list[ConcentrationHolding]
+    threshold_pct: float | None
+
+
+class TopHoldingChartEntry(TypedDict):
+    symbol: str
+    sector: str
+    total_exposure: float
+    pct_of_portfolio: float
+
+
+class TopHoldingsChartRest(TypedDict):
+    total_exposure: float
+    pct_of_portfolio: float
+    count: int
+
+
+class TopHoldingsChart(TypedDict):
+    top: list[TopHoldingChartEntry]
+    rest: TopHoldingsChartRest
+
+
+# --- asset class ------------------------------------------------------------
+
+
+class AssetClassRaw(TypedDict):
+    """Normalized project shape returned by `fetch_asset_classes` (percent, 0-100)."""
+
+    stock_pct: float
+    bond_pct: float
+    cash_pct: float
+    preferred_pct: float
+
+
+class AssetClassPortfolio(TypedDict):
+    stock_pct: float
+    bond_pct: float
+    cash_pct: float
+    preferred_pct: float
+
+
+class AssetClassByETF(TypedDict):
+    etf: str
+    usd_exposure: float
+    stock_pct: float
+    bond_pct: float
+    cash_pct: float
+    preferred_pct: float
+    bond_usd: float
+    cash_usd: float
+    preferred_usd: float
+
+
+class AssetClassResult(TypedDict):
+    portfolio: AssetClassPortfolio
+    by_etf: list[AssetClassByETF]
+    bond_ranking: list[str]
+    cash_ranking: list[str]
+    preferred_ranking: list[str]
+
+
+# --- valuation ----------------------------------------------------------
+
+
+class EquityHoldingsRaw(TypedDict):
+    """Normalized project shape returned by `fetch_equity_holdings` (already inverted to PE/PB/PS/PCF)."""
+
+    pe: float
+    pb: float
+    ps: float
+    pcf: float
+
+
+class ValuationByETF(TypedDict):
+    etf: str
+    pe: float
+    pb: float
+    ps: float
+    pcf: float
+    usd_exposure: float
+
+
+class ValuationWeighted(TypedDict):
+    pe: float
+    pb: float
+    ps: float
+    pcf: float
+
+
+class ValuationSpreadPoint(TypedDict):
+    etf: str
+    value: float
+
+
+class ValuationSpreadMetric(TypedDict):
+    min: ValuationSpreadPoint
+    max: ValuationSpreadPoint
+    delta: float
+
+
+class ValuationResult(TypedDict):
+    by_etf: list[ValuationByETF]
+    portfolio_weighted: ValuationWeighted
+    spread: dict[str, ValuationSpreadMetric]
+
+
+# --- expense ratio (supporting data, not narrated) --------------------------
+
+
+class FundOperationsRaw(TypedDict):
+    """Normalized project shape returned by `fetch_fund_operations` (percent, 0-100)."""
+
+    expense_ratio_pct: float
+
+
+class ExpenseRatioByETF(TypedDict):
+    etf: str
+    expense_ratio_pct: float
+    usd_exposure: float
+    annual_cost_usd: float
+
+
+class ExpenseRatioResult(TypedDict):
+    by_etf: list[ExpenseRatioByETF]
+    portfolio_weighted_avg_pct: float
+
+
+class MetricStatus(TypedDict):
+    available: bool
+    reason: NotRequired[str]
+
+
 class AnalyzeResponse(TypedDict):
     sectors: list[SectorExposure]
+    overlap: NotRequired[OverlapResult]
+    overlap_by_etf: NotRequired[list[OverlapByETF]]
+    concentration: NotRequired[ConcentrationResult]
+    top_holdings_chart: NotRequired[TopHoldingsChart]
+    asset_class: NotRequired[AssetClassResult]
+    valuation: NotRequired[ValuationResult]
+    expense_ratio: NotRequired[ExpenseRatioResult]
+    excluded_etfs: list[ExcludedETF]
+    metrics_status: dict[str, MetricStatus]
     analysis: LLMAnalysis
