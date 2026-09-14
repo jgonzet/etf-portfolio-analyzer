@@ -299,3 +299,46 @@ Casos cubiertos (todos con provider stubbeado):
 `uv run mypy` → sin errores; `uv run pytest` → 28 verdes.
 
 No cubierto (sigue en "Known pending items"): `analyze_with_llm` con `ollama.Client` mockeado, `group_by_sector` con exposure en cero, `TestClient` para el 502 de `/analyze`.
+
+## 2026-09-14 — Paquete de métricas auto-registrables + 4 métricas nuevas (overlap, concentración, asset class, valuation)
+
+### Purpose
+
+Reemplazar el pipeline hardcodeado de sector exposure (`main.py` llamando a mano a `group_by_sector`) por un mecanismo de métricas auto-registradas por decorador, y calcular (sin narración LLM) los 4 insights nuevos definidos en `docs/insights.md`: overlap entre ETFs, concentración de holdings, asset class split, y perfil de valuación, más `expense_ratio` como dato de soporte. Existe para poder agregar futuras métricas sin tocar `main.py`, y para que las métricas que ponderan por plata invertida (`asset_class`, `valuation`, `expense_ratio`) usen la inversión real por ETF y no una aproximación subestimada.
+
+### Input
+
+`/analyze` sigue recibiendo lo mismo: un CSV (`ticker`, `quantity`). Internamente, cada métrica recibe un `MetricContext` (armado una sola vez por request): holdings, `ExposureBySymbol` ya pesado, `etf_usd_exposure` (nuevo), `total_usd_exposure`, y los ETFs excluidos.
+
+### Output
+
+`AnalyzeResponse` suma, además de `sectors`/`analysis` (sin cambios): `overlap`, `overlap_by_etf`, `concentration`, `top_holdings_chart`, `asset_class`, `valuation`, `expense_ratio`, `excluded_etfs`, `metrics_status`.
+
+### Logic
+
+1. `app/metrics/__init__.py` usa `pkgutil.iter_modules` para importar todos los `.py` del paquete al arrancar, disparando el decorador `@register_metric` de cada uno — no hay lista a mano en ningún lado; agregar una métrica es crear el archivo.
+2. `build_context(portfolio)` corre `get_all_holdings` + `weight_by_exposure` una sola vez y arma `etf_usd_exposure = quantity × etf_price` por ETF — deliberadamente no una suma de `exposure_by_etf`, que solo cubre el top-10 de holdings que trae yfinance y subestimaría la inversión real.
+3. `run_all(ctx)` corre cada métrica registrada, mergea sus fragments al nivel superior de la respuesta, y aísla fallos por métrica en `metrics_status` (`{"available": bool, "reason": ...}`) en vez de tirar abajo `/analyze` — mismo espíritu que `analysis.available`.
+4. `get_all_holdings` distingue ETFs excluidos `not_found` (ticker inválido/delisted, incluye ahora un HTTP 404 plano además de `YFDataException`) de `fetch_error` (red/timeout/5xx), vía un helper de clasificación centralizado en `market_data_provider.py`.
+5. `asset_class`, `valuation` y `expense_ratio` hacen un fetch nuevo por ETF (`asset_classes`, `equity_holdings`, `fund_operations`, cacheados en disco igual que holdings/sector) y toleran que un ETF puntual falle sin tirar abajo toda la métrica — solo se marcan `unavailable` si ningún ETF resolvió.
+
+### Important assumptions
+
+- Los 4 insights nuevos no tienen narración LLM todavía — `llm.py` sigue leyendo solo `sectors`, sin cambios; queda para la próxima sesión.
+- `equity_holdings` de yfinance viene invertido (guarda `1/PE` en vez de `PE`) — se reinvierte en `fetch_equity_holdings`; confirmado contra `trailingPE` real de VOO/QQQ.
+- `expense_ratio` no ocupa uno de los 5 slots de insight (es dato de soporte, no narrado por ahora) pero pasa por el mismo mecanismo de registro, sin caso especial.
+- Si un ETF queda con lista de holdings vacía (fetch exitoso pero sin datos), no hay `etf_price` disponible por ese camino y ese ETF queda fuera de `etf_usd_exposure` — no participa en `asset_class`/`valuation`/`expense_ratio`. Caso borde anotado, no resuelto.
+
+### Location
+
+- Paquete de métricas: `app/metrics/` (`registry.py`, `context.py`, `sector_exposure.py`, `overlap.py`, `concentration.py`, `asset_class.py`, `valuation.py`, `expense_ratio.py`, `__init__.py`)
+- Excepciones y fetches nuevos: `app/services/market_data_provider.py` (`ETFNotFoundError`, `ETFFetchError`, `_classify_fund_data_error`, `fetch_asset_classes`, `fetch_equity_holdings`, `fetch_fund_operations`)
+- Cache wrappers nuevos + `get_all_holdings` actualizado: `app/services/market_data.py`
+- Tipos nuevos: `app/types.py`
+- Endpoint: `app/main.py` (`/analyze` usa `build_context` + `run_all`)
+- Doc de referencia de la forma exacta de cada dato: `docs/insights.md`
+- Commit: `1af2533`.
+
+### Tests
+
+`tests/test_market_data.py` actualizado: los 2 tests de `get_all_holdings` desempaquetan la tupla nueva (`holdings, excluded`) y assertan el `ExcludedETF` generado. No se agregaron tests automatizados nuevos para las métricas en sí (por convención del proyecto). Verificación manual: `uv run mypy` limpio, `uv run pytest` 28 verdes; la clasificación `not_found`/`fetch_error` se probó con 4 casos simulados (timeout sin `response`, `response=None`, HTTP 500, HTTP 404); y un smoke test end-to-end en Chrome headless real (subida de CSV vía `DOM.setFileInputFiles`, submit real) confirmó que `app/static/index.html` sigue renderizando `sectors`/`analysis` sin romperse con la respuesta ampliada.

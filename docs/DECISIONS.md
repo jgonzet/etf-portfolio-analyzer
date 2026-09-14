@@ -7,6 +7,27 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## ETF exclusion reason distinguishes not_found from fetch_error, including a plain HTTP 404
+**Date:** 2026-09-14
+**Chose:** Two typed exceptions (`ETFNotFoundError`, `ETFFetchError`) in `market_data_provider.py`, with a shared classifier (`_classify_fund_data_error`) that treats both a `YFDataException` and an HTTP 404 response as "not found," using a `getattr`-chained check that can't crash on an exception with no `.response` attribute at all (verified against a timeout, a `response=None` exception, an HTTP 500, and the real 404).
+**Rejected:** classifying only by `YFDataException` — the first implementation did this and, tested against a genuinely nonexistent ticker, misclassified it as `fetch_error`: yfinance raises a raw `curl_cffi.requests.exceptions.HTTPError` for "ticker doesn't exist," not `YFDataException` (which only fires for a valid ticker that just isn't a fund, e.g. a stock).
+**Reasoning:** the whole point of the not_found/fetch_error split is telling the user "this ticker doesn't exist" apart from "we couldn't reach yfinance right now" — getting the actual not-found case wrong would have defeated the feature silently (no crash, just a misleading label).
+**Source:** PROGRESS.md 2026-09-14.
+
+## etf_usd_exposure computed as quantity × etf_price, not summed from ExposureBySymbol
+**Date:** 2026-09-14
+**Chose:** Derive each ETF's real USD exposure from the portfolio's `quantity` and the ETF's `etf_price` (both already available), used to weight the `asset_class`, `valuation`, and `expense_ratio` metrics.
+**Rejected:** summing `exposure_by_etf` across `ExposureBySymbol` — the more obvious reuse of already-computed data, but `ExposureBySymbol` only covers yfinance's top-10 holdings per ETF, so it systematically underestimates a fund's real position size.
+**Reasoning:** caught during plan review, before implementation. The two numbers can diverge a lot (a fund's top-10 often covers a small fraction of its real composition), and the bug would have been silent — no crash, just every USD-weighted percentage quietly wrong.
+**Source:** PROGRESS.md 2026-09-14.
+
+## Metrics run through a shared context and an auto-registering decorator, not main.py-orchestrated calls
+**Date:** 2026-09-14
+**Chose:** An `app/metrics/` package where each module registers a `compute(ctx)` function via `@register_metric`, discovered automatically at import time via `pkgutil.iter_modules` (no hand-maintained import list); every metric receives the same `MetricContext` built once per request rather than each other's output; a metric's returned dict merges flat into the top-level response instead of nesting under its registration name; a metric that raises is isolated and marked unavailable in `metrics_status`, without taking down the rest of `/analyze`.
+**Rejected:** a hand-maintained import list in `__init__.py` (defeats the point of not touching a central file to add a metric); piping each metric's output into the next progressively (none of the 5 insights actually depend on another's output — they only share the same base data, so chaining would just couple execution order for no reason); nesting every result under its registration key (breaks for `overlap`, which needs two sibling top-level keys: `overlap` and `overlap_by_etf`); letting one metric's exception crash `/analyze` (a broken new metric shouldn't take down sector exposure, which already worked before this change).
+**Reasoning:** matches the project's existing tolerance for partial failure (`analysis.available`, stale-cache-on-fetch-failure) and keeps `main.py` genuinely ignorant of which metrics exist, per the explicit requirement that adding a metric touch no other file.
+**Source:** PROGRESS.md 2026-09-14.
+
 ## Disk-backed cache behind a swappable backend, lazy refresh, stale-on-error
 **Date:** 2026-09-03
 **Chose:** One JSON file per cache (`etf_holdings.json`, `sectors.json`) behind a `CacheBackend` Protocol (`get` / `get_stale` / `set`); on-demand population (no warming); on a failed refetch of an expired entry, serve the stale value and log a warning instead of failing.
