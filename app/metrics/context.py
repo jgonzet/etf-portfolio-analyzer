@@ -43,7 +43,11 @@ def _etf_usd_exposure(portfolio: list[Position], holdings: list[Holding]) -> dic
     metric that weights by this number (asset_class, valuation,
     expense_ratio).
     """
-    quantity_by_etf = {position["ticker"]: position["quantity"] for position in portfolio}
+    quantity_by_etf: dict[str, float] = {}
+    for position in portfolio:
+        quantity_by_etf[position["ticker"]] = (
+            quantity_by_etf.get(position["ticker"], 0) + position["quantity"]
+        )
 
     price_by_etf: dict[str, float] = {}
     for holding in holdings:
