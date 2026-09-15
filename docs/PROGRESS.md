@@ -342,3 +342,40 @@ Reemplazar el pipeline hardcodeado de sector exposure (`main.py` llamando a mano
 ### Tests
 
 `tests/test_market_data.py` actualizado: los 2 tests de `get_all_holdings` desempaquetan la tupla nueva (`holdings, excluded`) y assertan el `ExcludedETF` generado. No se agregaron tests automatizados nuevos para las métricas en sí (por convención del proyecto). Verificación manual: `uv run mypy` limpio, `uv run pytest` 28 verdes; la clasificación `not_found`/`fetch_error` se probó con 4 casos simulados (timeout sin `response`, `response=None`, HTTP 500, HTTP 404); y un smoke test end-to-end en Chrome headless real (subida de CSV vía `DOM.setFileInputFiles`, submit real) confirmó que `app/static/index.html` sigue renderizando `sectors`/`analysis` sin romperse con la respuesta ampliada.
+
+## 2026-09-15 — Cobertura de tests para app/metrics/ + fix de ticker duplicado en etf_usd_exposure
+
+### Purpose
+
+Cerrar la deuda de tests automatizados del paquete `app/metrics/` (agregado en `1af2533` sin tests, según quedó anotado en la entrada anterior). Son cálculos con plata real, así que se priorizó por riesgo en vez de cobertura pareja. Durante la exploración apareció un bug real no documentado: `_etf_usd_exposure` perdía la cantidad de la primera posición cuando un ticker aparecía dos veces en el portfolio — se arregló como parte de este cierre.
+
+### Input
+
+Sin cambios en la superficie pública (`/analyze` sigue recibiendo el mismo CSV). Los tests nuevos construyen `MetricContext`/`Position`/`Holding` a mano, sin red real, con el mismo patrón de `monkeypatch` que ya usa `tests/test_market_data.py`.
+
+### Output
+
+Sin cambios en el shape de `AnalyzeResponse`. El fix cambia el *valor* de `etf_usd_exposure[etf]` (y por lo tanto `total_usd_exposure`, `asset_class`, `valuation`, `expense_ratio`) solo en el caso borde de un ticker repetido en el portfolio: antes tomaba la última cantidad vista, ahora las suma.
+
+### Logic
+
+1. En `_etf_usd_exposure` (`context.py`), `quantity_by_etf` pasó de una dict comprehension que pisa (`{ticker: quantity for ...}`) a un loop que acumula (`.get(ticker, 0) + quantity`) — mismo patrón que ya usa `weight_by_exposure` para `exposure_by_etf`.
+2. Se confirmó que el bug era puntual y no un patrón repetido: `get_all_holdings` trabaja sobre una lista (no pisa), y `weight_by_exposure`/`group_by_sector` ya acumulaban correctamente — solo `_etf_usd_exposure` tenía el patrón de pisado.
+3. Un archivo de test por módulo del paquete, siguiendo la convención de `test_market_data.py`: funciones planas `test_<función>_<comportamiento>`, helpers `make_*` tipados, `monkeypatch.setattr` sobre el namespace del módulo bajo test, `pytest.approx` para floats.
+4. Para `asset_class`/`valuation`/`expense_ratio` se mockea el fetch (`get_asset_classes`/`get_equity_holdings`/`get_fund_operations`) en el namespace del propio módulo de la métrica, porque cada uno importa la función directo en vez de re-exportar `market_data`.
+5. `registry.py` se testea reasignando `_REGISTRY` a un dict vacío por test (vía `monkeypatch.setattr`), porque es estado global poblado al importar cada metric module — evita chocar con el guard de nombre duplicado entre tests.
+
+### Important assumptions
+
+- El caso de un ETF con holdings fetcheados pero vacíos (ya documentado como gap conocido en la entrada del `1af2533`) sigue sin resolverse — se agregó un test que fija ese comportamiento actual (el ETF queda ausente de `etf_usd_exposure`), no se arregló.
+- `sector_exposure.py` (passthrough trivial a `group_by_sector`, ya cubierto indirectamente) y toda la narración LLM quedaron fuera de alcance a pedido explícito.
+
+### Location
+
+- Fix: `app/metrics/context.py` (`_etf_usd_exposure`).
+- Tests nuevos: `tests/test_metrics_context.py`, `tests/test_metrics_overlap.py`, `tests/test_metrics_concentration.py`, `tests/test_metrics_asset_class.py`, `tests/test_metrics_valuation.py`, `tests/test_metrics_expense_ratio.py`, `tests/test_metrics_registry.py`.
+- Commits: `3322e2c`..`9fb854f` (7 commits, uno por módulo + uno para el fix).
+
+### Tests
+
+45 tests nuevos (73 en total con los 28 preexistentes), `uv run pytest` y `uv run mypy app/ tests/` en verde en cada etapa. Por módulo: `context` (6 — incluye el fix de ticker duplicado y el gap de holdings vacíos); `overlap` (9 — filtro `>=2` ETFs, cap `min()` en ambas direcciones, sin doble conteo entre 3 ETFs, guard de exposure cero, orden + estabilidad, redondeo); `concentration` (9 — orden por `total_exposure` crudo no por `etf_count`, boundary `TOP_N=20` en 19/20/21, guard de total cero, empates, input vacío, `threshold_pct`); `asset_class` (8 — los 3 rankings no se mezclan entre sí y ordenan por dólares no por %, tolerancia a fallas por ETF, `ValueError` si fallan todos, guard de total cero); `valuation` (6 — spread independiente por métrica, delta 0 con un solo ETF, empates, tolerancia/all-fail, guard); `expense_ratio` (4 — mismo patrón tolerante/all-fail, fórmula de `annual_cost_usd`, guard); `registry` (3 — nombre duplicado, merge de fragments, aislamiento de una métrica que falla).
