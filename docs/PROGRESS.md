@@ -421,3 +421,46 @@ Mismo input de siempre: `ctx["weighted"]` (`list[ExposureBySymbol]`), armado una
 - `tests/test_metrics_sector_exposure.py` (nuevo, reemplaza los 2 tests de `group_by_sector` que tenía `test_market_data.py`, ya borrados): agregación por sector y `percent` suma 100 (migrados sin cambios de lógica), más 3 nuevos para `is_concentrated` — por encima del umbral, exactamente en el umbral (no concentrado), y `total_exposure` cero (no concentrado).
 - `tests/test_llm.py` (nuevo, no existía antes): `_build_prompt` marca `[CONCENTRADO]` solo en la línea del sector flageado, no en las demás ni en el resto del texto fijo del prompt.
 - `uv run pytest` → 79 verdes; `uv run mypy app/ tests/` sin errores.
+
+## 2026-09-16 — Cierre de la migración services/metrics: holdings/exposure a metrics/context.py, fetch por ETF centralizado en build_context
+
+### Purpose
+
+Terminar la migración services/metrics que había quedado pendiente. Surgió de una sesión de evaluación arquitectónica pedida explícitamente por el usuario, sobre si `app/services/market_data.py` y `app/metrics/` debían fusionarse en un solo lugar. Conclusión: la separación en sí es correcta (services = boundary de I/O externo, metrics = cómputo), pero el límite entre fetch y cómputo no se respetaba consistentemente en dos puntos: (1) `get_all_holdings`/`weight_by_exposure` eran cómputo pero vivían en `market_data.py`, y (2) `asset_class`/`valuation`/`expense_ratio` fetcheaban sus propios datos por ETF dentro de `compute()` en vez de recibirlos ya armados en `ctx` como el resto de las métricas.
+
+### Input
+
+Mismo input de siempre: el portfolio (`list[Position]`) parseado del CSV. Sin cambios en la superficie de `/analyze`.
+
+### Output
+
+Mismo `AnalyzeResponse`, sin cambios de forma. `MetricContext` gana 3 campos nuevos: `asset_classes`, `equity_holdings`, `fund_operations` (cada uno `dict[str, ...]` por ETF), que antes no formaban parte del contexto compartido.
+
+### Logic
+
+1. `get_all_holdings` y `weight_by_exposure` se movieron de `market_data.py` a `metrics/context.py` como funciones privadas `_build_holdings`/`_weight_by_exposure` — su único consumidor ya era `build_context`.
+2. Se agregó un helper genérico `_fetch_by_etf(etfs, fetch)` en `context.py`, que fetchea por ETF y descarta silenciosamente el que falla (mismo comportamiento de antes, ahora en un solo lugar en vez de triplicado).
+3. `build_context` usa ese helper para prefetchear `asset_classes`/`equity_holdings`/`fund_operations` de todos los ETFs del portfolio, una sola vez por request.
+4. `asset_class.py`, `valuation.py` y `expense_ratio.py` dejaron de importar `market_data` — leen `ctx["asset_classes"]`/`ctx["equity_holdings"]`/`ctx["fund_operations"]` con `.get(etf)` y saltean el ETF si la clave no está.
+5. `market_data.py` quedó como capa fetch-only: las 5 funciones cache-wrapped por ticker/symbol, sin merge ni agregación.
+
+### Important assumptions
+
+- El comportamiento de "ETF que falla queda afuera silenciosamente" no cambió, solo se centralizó.
+- No se tocó `llm.py` ni la dependencia inversa hacia `metrics/sector_exposure.py` detectada en la misma evaluación (import de `CONCENTRATION_THRESHOLD_PERCENT`) — queda fuera de alcance a pedido explícito, porque `llm.py` va a reemplazarse por completo más adelante.
+- `market_data_provider.py` y `cache.py` no se tocaron, ya estaban bien delimitados.
+
+### Location
+
+- `app/metrics/context.py` (`_build_holdings`, `_weight_by_exposure`, `_fetch_by_etf`, `MetricContext`)
+- `app/services/market_data.py` (limpieza, sin `get_all_holdings`/`weight_by_exposure`)
+- `app/metrics/asset_class.py`, `app/metrics/valuation.py`, `app/metrics/expense_ratio.py`
+- Nuevo: `scripts/smoke_test.py` (end-to-end real contra la app, yfinance y Ollama en vivo)
+- Commit: `d939c0f`
+
+### Tests
+
+- Tests de `get_all_holdings`/`weight_by_exposure` movidos de `test_market_data.py` a `test_metrics_context.py`, más tests nuevos para `_fetch_by_etf` (éxito, skip por excepción) y para que `build_context` puebla/omite los 3 campos nuevos por ETF.
+- `test_metrics_asset_class.py`/`test_metrics_valuation.py`/`test_metrics_expense_ratio.py` reescritos: ya no mockean fetch, arman el `ctx` directo — misma cobertura de comportamiento (skip por ETF ausente, `ValueError` si no hay ninguno, guard de total cero).
+- `uv run pytest` → 83 verdes; `uv run mypy app/` sin errores.
+- `scripts/smoke_test.py` corrido contra la app real (yfinance + Ollama en vivo, sin mocks): `/analyze` con `data/sample.csv` devuelve la forma esperada, las 6 métricas disponibles, sectores sumando ~100%, asset class con `stock_pct` dominante.

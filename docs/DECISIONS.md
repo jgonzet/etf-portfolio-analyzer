@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## Centralize per-ETF market data fetch in build_context instead of inside each metric's compute()
+**Date:** 2026-09-16
+**Chose:** A generic `_fetch_by_etf(etfs, fetch)` helper in `metrics/context.py` that prefetches `asset_classes`/`equity_holdings`/`fund_operations` for every ETF in the portfolio once, inside `build_context`; `asset_class`, `valuation` and `expense_ratio` now read those dicts off `ctx` instead of calling `market_data.py` themselves. Also moved `get_all_holdings`/`weight_by_exposure` out of `market_data.py` into `context.py` as private helpers (`_build_holdings`/`_weight_by_exposure`) — they were merge/aggregation logic, not fetching, and their only caller was already `build_context`.
+**Rejected:** leaving fetch scattered as it was — each of those 3 metrics calling its own `get_X` inside `compute()`. That was the existing pattern, but it broke consistency with `sectors`/`concentration`/`overlap`, which already receive everything pre-built in `ctx`, and spread fetch orchestration across 4 files instead of one. Also rejected: merging `services/` and `metrics/` into a single folder, which was the option the user explicitly asked to evaluate.
+**Reasoning:** came out of an architecture evaluation the user asked for directly, on whether `app/services/market_data.py` and `app/metrics/` should be merged into one place. Conclusion: the split itself is sound (services = external I/O boundary, metrics = computation), matching the direction the README already flags as a "known pending item" (formalizing the boundary further, not removing it). The actual problem was two concrete places where the fetch/compute line wasn't respected — this decision closes both. A third point found in the same evaluation (the reverse dependency `services/llm.py` → `metrics/sector_exposure.py`) was explicitly left out of scope: `llm.py` is going to be replaced entirely later.
+**Source:** This session (2026-09-16), architecture evaluation requested directly by the user.
+
 ## ETF exclusion reason distinguishes not_found from fetch_error, including a plain HTTP 404
 **Date:** 2026-09-14
 **Chose:** Two typed exceptions (`ETFNotFoundError`, `ETFFetchError`) in `market_data_provider.py`, with a shared classifier (`_classify_fund_data_error`) that treats both a `YFDataException` and an HTTP 404 response as "not found," using a `getattr`-chained check that can't crash on an exception with no `.response` attribute at all (verified against a timeout, a `response=None` exception, an HTTP 500, and the real 404).
