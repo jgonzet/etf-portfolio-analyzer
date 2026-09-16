@@ -379,3 +379,45 @@ Sin cambios en el shape de `AnalyzeResponse`. El fix cambia el *valor* de `etf_u
 ### Tests
 
 45 tests nuevos (73 en total con los 28 preexistentes), `uv run pytest` y `uv run mypy app/ tests/` en verde en cada etapa. Por módulo: `context` (6 — incluye el fix de ticker duplicado y el gap de holdings vacíos); `overlap` (9 — filtro `>=2` ETFs, cap `min()` en ambas direcciones, sin doble conteo entre 3 ETFs, guard de exposure cero, orden + estabilidad, redondeo); `concentration` (9 — orden por `total_exposure` crudo no por `etf_count`, boundary `TOP_N=20` en 19/20/21, guard de total cero, empates, input vacío, `threshold_pct`); `asset_class` (8 — los 3 rankings no se mezclan entre sí y ordenan por dólares no por %, tolerancia a fallas por ETF, `ValueError` si fallan todos, guard de total cero); `valuation` (6 — spread independiente por métrica, delta 0 con un solo ETF, empates, tolerancia/all-fail, guard); `expense_ratio` (4 — mismo patrón tolerante/all-fail, fórmula de `annual_cost_usd`, guard); `registry` (3 — nombre duplicado, merge de fragments, aislamiento de una métrica que falla).
+
+## 2026-09-16 — Migración de group_by_sector y umbral de concentración a metrics/sector_exposure
+
+### Purpose
+
+Terminar la migración a `app/metrics/` que quedó pendiente en el cierre del 2026-09-14: esa entrada movió 4 métricas nuevas al paquete pero dejó `sector_exposure.py` llamando a `group_by_sector` en `market_data.py`, la única que no seguía el patrón. De paso, se migró el umbral de concentración sectorial (`CONCENTRATION_THRESHOLD_PERCENT`), que vivía suelto en `llm.py` como texto de prompt, a un cálculo determinístico dentro de la métrica.
+
+### Input
+
+Mismo input de siempre: `ctx["weighted"]` (`list[ExposureBySymbol]`), armado una vez por request en `MetricContext`. Sin cambios en la superficie de `/analyze` (sigue recibiendo el CSV `ticker,quantity`).
+
+### Output
+
+`SectorExposure` suma un campo nuevo: `is_concentrated: bool` por sector (el resto de la forma —`sector`, `total_exposure`, `percent`, `exposure_by_etf`— no cambia). `analysis.summary` (texto del LLM) puede variar de fraseo, porque el prompt ya no le pide al modelo que juzgue el umbral él mismo.
+
+### Logic
+
+1. El cuerpo de `group_by_sector` se movió tal cual a un helper privado `_group_by_sector` dentro de `sector_exposure.py`, igual que el patrón que ya usan `asset_class.py`/`valuation.py` (agregación inline en el módulo de la métrica, no delegada a `market_data.py`).
+2. `CONCENTRATION_THRESHOLD_PERCENT = 35.0` se movió desde `llm.py` a `sector_exposure.py`, como constante de módulo bien visible (a pedido explícito, para poder tunearla fácil mientras se itera).
+3. Cada sector calcula `is_concentrated = percent > CONCENTRATION_THRESHOLD_PERCENT` (con el mismo guard que ya existía para `percent`: `False` si la exposición total es cero).
+4. `llm.py` importa la constante desde `sector_exposure.py` (una sola fuente de verdad) y el prompt marca `[CONCENTRADO]` en la línea de cada sector ya flageado — el LLM deja de comparar porcentajes, solo interpreta y redacta sobre un hecho ya calculado.
+5. `market_data.py` quedó sin `group_by_sector` ni los imports (`SectorAccumulator`, `SectorExposure`) que ya no usaba.
+
+### Important assumptions
+
+- `is_concentrated` usa `>` estricto, no `>=`: un sector exactamente en el umbral (35.0%) no se marca como concentrado.
+- El nuevo fraseo del prompt no se validó contra una corrida real de Ollama en esta sesión — solo se verificó el texto del prompt generado (test), no la calidad de la respuesta del modelo.
+- El campo `is_concentrated` todavía no se renderiza en el frontend (`app/static/`), que sigue mostrando solo sector/%/exposición/ETFs.
+
+### Location
+
+- Métrica: `app/metrics/sector_exposure.py` (`compute`, `_group_by_sector`, `CONCENTRATION_THRESHOLD_PERCENT`)
+- Prompt: `app/services/llm.py` (`_build_prompt`)
+- Tipos: `app/types.py` (`SectorExposure.is_concentrated`)
+- Limpieza: `app/services/market_data.py` (sin `group_by_sector`)
+- Commits: `f6ee715` (migración), `160f590` (tests)
+
+### Tests
+
+- `tests/test_metrics_sector_exposure.py` (nuevo, reemplaza los 2 tests de `group_by_sector` que tenía `test_market_data.py`, ya borrados): agregación por sector y `percent` suma 100 (migrados sin cambios de lógica), más 3 nuevos para `is_concentrated` — por encima del umbral, exactamente en el umbral (no concentrado), y `total_exposure` cero (no concentrado).
+- `tests/test_llm.py` (nuevo, no existía antes): `_build_prompt` marca `[CONCENTRADO]` solo en la línea del sector flageado, no en las demás ni en el resto del texto fijo del prompt.
+- `uv run pytest` → 79 verdes; `uv run mypy app/ tests/` sin errores.

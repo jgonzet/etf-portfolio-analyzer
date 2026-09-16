@@ -60,7 +60,7 @@ Most recent decision first.
 **Date:** 2026-08-27
 **Chose:** A `CONCENTRATION_THRESHOLD_PERCENT = 35.0` constant in `llm.py`; the prompt is deliberately written not to recommend specific tickers/ETFs.
 **Rejected:** Recommending concrete rebalancing instruments — would need a per-sector instrument catalog that doesn't exist yet.
-**Reasoning:** Keep the tunable risk criterion in code where it's visible and testable; scope the LLM to qualitative direction only. Fuller deterministic/LLM split — not asking the model to rank or check the threshold at all — is documented direction on the `llm/prompt-and-agents` branch, not yet done: the current prompt still asks the model to flag the threshold.
+**Reasoning:** Keep the tunable risk criterion in code where it's visible and testable; scope the LLM to qualitative direction only. Fuller deterministic/LLM split — not asking the model to rank or check the threshold at all — is documented direction on the `llm/prompt-and-agents` branch, not yet done: the current prompt still asks the model to flag the threshold. — *Resolved 2026-09-16: `is_concentrated` is now computed in `sector_exposure.py`, and the prompt only interprets sectors already flagged, without judging the threshold itself. See PROGRESS.md 2026-09-16.*
 **Source:** PROGRESS.md 2026-08-27; see also 2026-09-01.
 
 ## TypedDicts for the pipeline shapes, incremental non-strict mypy
