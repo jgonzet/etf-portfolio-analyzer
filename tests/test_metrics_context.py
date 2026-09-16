@@ -1,8 +1,20 @@
+from pathlib import Path
+from typing import NoReturn
+
 import pytest
 
 import app.metrics.context as context
-from app.metrics.context import _etf_usd_exposure, build_context
-from app.types import ExcludedETF, ExposureBySymbol, Holding, Position
+import app.services.market_data as market_data
+from app.metrics.context import (
+    _build_holdings,
+    _etf_usd_exposure,
+    _fetch_by_etf,
+    _weight_by_exposure,
+    build_context,
+)
+from app.services import market_data_provider as provider
+from app.services.cache import JsonFileCache
+from app.types import AssetClassRaw, ExcludedETF, ExposureBySymbol, Holding, Position, RawHolding
 
 
 def make_holding(
@@ -23,6 +35,10 @@ def make_holding(
         "etf": etf,
         "quantity": quantity,
     }
+
+
+def _raise_value_error(*args: object, **kwargs: object) -> NoReturn:
+    raise ValueError("yfinance unavailable")
 
 
 # --- _etf_usd_exposure --------------------------------------------------
@@ -67,6 +83,166 @@ def test_etf_usd_exposure_sums_quantity_across_duplicate_ticker_positions() -> N
     assert result == {"VOO": pytest.approx(15 * 400.0)}
 
 
+# --- _build_holdings --------------------------------------------------
+
+RAW_HOLDINGS_BY_ETF: dict[str, list[RawHolding]] = {
+    "VOO": [
+        {"Symbol": "NVDA", "Name": "NVIDIA Corp", "holding_percent": 0.30, "etf_price": 400.0},
+        {"Symbol": "MSFT", "Name": "Microsoft Corp", "holding_percent": 0.20, "etf_price": 400.0},
+    ],
+    "QQQ": [
+        {"Symbol": "NVDA", "Name": "NVIDIA Corp", "holding_percent": 0.25, "etf_price": 300.0},
+        {"Symbol": "AAPL", "Name": "Apple Inc", "holding_percent": 0.15, "etf_price": 300.0},
+    ],
+}
+
+SECTOR_BY_SYMBOL = {
+    "NVDA": "Technology",
+    "MSFT": "Technology",
+    "AAPL": "Technology",
+}
+
+
+def _fake_get_etf_holdings(ticker: str) -> list[RawHolding]:
+    if ticker == "BAD":
+        raise ValueError("no se pudo obtener holdings")
+    return RAW_HOLDINGS_BY_ETF[ticker]
+
+
+def _fake_get_sector(symbol: str) -> str:
+    return SECTOR_BY_SYMBOL[symbol]
+
+
+@pytest.fixture
+def mock_context_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(context, "get_etf_holdings", _fake_get_etf_holdings)
+    monkeypatch.setattr(context, "get_sector", _fake_get_sector)
+
+
+def test_build_holdings_adds_sector_etf_and_quantity(mock_context_fetch: None) -> None:
+    portfolio: list[Position] = [
+        {"ticker": "VOO", "quantity": 10},
+        {"ticker": "QQQ", "quantity": 20},
+    ]
+
+    holdings, excluded = _build_holdings(portfolio)
+
+    assert len(holdings) == 4
+    assert excluded == []
+    nvda_from_voo = next(h for h in holdings if h["Symbol"] == "NVDA" and h["etf"] == "VOO")
+    assert nvda_from_voo["sector"] == "Technology"
+    assert nvda_from_voo["quantity"] == 10
+    assert nvda_from_voo["holding_percent"] == 0.30
+
+
+def test_build_holdings_skips_etf_that_raises(mock_context_fetch: None) -> None:
+    portfolio: list[Position] = [
+        {"ticker": "VOO", "quantity": 10},
+        {"ticker": "BAD", "quantity": 5},
+    ]
+
+    holdings, excluded = _build_holdings(portfolio)
+
+    assert {h["etf"] for h in holdings} == {"VOO"}
+    assert len(holdings) == 2
+    assert excluded == [{"ticker": "BAD", "reason": "fetch_error", "detail": "no se pudo obtener holdings"}]
+
+
+@pytest.fixture
+def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the module cache singletons at tmp_path and force CACHE_ENABLED on.
+
+    `context.get_etf_holdings`/`context.get_sector` are the same function
+    objects as `market_data`'s (imported, not reimplemented), so patching the
+    cache singletons here exercises the real cache chain through `context`.
+    """
+    monkeypatch.setattr(
+        market_data,
+        "_holdings_cache",
+        JsonFileCache(tmp_path / "etf_holdings.json", market_data.CACHE_TTL_SECONDS),
+    )
+    monkeypatch.setattr(
+        market_data,
+        "_sector_cache",
+        JsonFileCache(tmp_path / "sectors.json", market_data.CACHE_TTL_SECONDS),
+    )
+    monkeypatch.setattr(market_data, "CACHE_ENABLED", True)
+    return tmp_path
+
+
+def test_build_holdings_skips_etf_when_fetch_fails_and_no_cache(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
+    monkeypatch.setattr(provider, "fetch_sector", lambda symbol: "Technology")
+
+    holdings, excluded = _build_holdings([{"ticker": "QQQ", "quantity": 5}])
+
+    assert holdings == []
+    assert excluded == [{"ticker": "QQQ", "reason": "fetch_error", "detail": "yfinance unavailable"}]
+
+
+# --- _weight_by_exposure --------------------------------------------------
+
+
+@pytest.fixture
+def holdings_two_etfs_with_overlap() -> list[Holding]:
+    return [
+        make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology"),
+        make_holding("MSFT", "Microsoft Corp", 0.20, 400.0, "VOO", 10, "Technology"),
+        make_holding("NVDA", "NVIDIA Corp", 0.25, 300.0, "QQQ", 20, "Technology"),
+        make_holding("AAPL", "Apple Inc", 0.15, 300.0, "QQQ", 20, "Technology"),
+    ]
+
+
+def test_weight_by_exposure_computes_dollar_exposure_per_symbol(
+    holdings_two_etfs_with_overlap: list[Holding],
+) -> None:
+    result = {e["symbol"]: e for e in _weight_by_exposure(holdings_two_etfs_with_overlap)}
+
+    assert result["NVDA"]["exposure_by_etf"] == pytest.approx({"VOO": 1200.0, "QQQ": 1500.0})
+    assert result["MSFT"]["exposure_by_etf"] == pytest.approx({"VOO": 800.0})
+    assert result["AAPL"]["exposure_by_etf"] == pytest.approx({"QQQ": 900.0})
+
+
+def test_weight_by_exposure_single_etf_holding_has_one_entry(
+    holdings_two_etfs_with_overlap: list[Holding],
+) -> None:
+    result = {e["symbol"]: e for e in _weight_by_exposure(holdings_two_etfs_with_overlap)}
+
+    assert len(result["MSFT"]["exposure_by_etf"]) == 1
+
+
+def test_weight_by_exposure_overlap_sums_total_exposure_across_etfs(
+    holdings_two_etfs_with_overlap: list[Holding],
+) -> None:
+    result = {e["symbol"]: e for e in _weight_by_exposure(holdings_two_etfs_with_overlap)}
+
+    nvda = result["NVDA"]
+    assert nvda["total_exposure"] == pytest.approx(1200.0 + 1500.0)
+    assert set(nvda["exposure_by_etf"]) == {"VOO", "QQQ"}
+
+
+# --- _fetch_by_etf --------------------------------------------------
+
+
+def test_fetch_by_etf_collects_successful_results_keyed_by_etf() -> None:
+    result = _fetch_by_etf(["VOO", "QQQ"], lambda etf: etf.lower())
+
+    assert result == {"VOO": "voo", "QQQ": "qqq"}
+
+
+def test_fetch_by_etf_skips_etf_whose_fetch_raises() -> None:
+    def fetch(etf: str) -> str:
+        if etf == "BAD":
+            raise ValueError("boom")
+        return etf
+
+    result = _fetch_by_etf(["VOO", "BAD"], fetch)
+
+    assert result == {"VOO": "VOO"}
+
+
 # --- build_context --------------------------------------------------
 
 
@@ -87,8 +263,13 @@ def mock_holdings_pipeline(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Holdin
         }
     ]
 
-    monkeypatch.setattr(context, "get_all_holdings", lambda portfolio: (holdings, excluded))
-    monkeypatch.setattr(context, "weight_by_exposure", lambda h: weighted)
+    monkeypatch.setattr(context, "_build_holdings", lambda portfolio: (holdings, excluded))
+    monkeypatch.setattr(context, "_weight_by_exposure", lambda h: weighted)
+    # keep build_context hermetic: no real yfinance/cache calls for the
+    # per-ETF datasets these tests don't care about.
+    monkeypatch.setattr(context, "get_asset_classes", _raise_value_error)
+    monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
+    monkeypatch.setattr(context, "get_fund_operations", _raise_value_error)
 
     return holdings, excluded
 
@@ -115,3 +296,57 @@ def test_build_context_assembles_all_fields_from_the_pipeline(
     assert ctx["holdings"] == holdings
     assert ctx["excluded"] == excluded
     assert ctx["etf_usd_exposure"] == {"VOO": pytest.approx(4000.0)}
+
+
+def test_build_context_populates_per_etf_market_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    holdings = [make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology")]
+    monkeypatch.setattr(context, "_build_holdings", lambda portfolio: (holdings, []))
+    monkeypatch.setattr(context, "_weight_by_exposure", lambda h: [])
+
+    voo_asset_class: AssetClassRaw = {
+        "stock_pct": 90.0,
+        "bond_pct": 5.0,
+        "cash_pct": 5.0,
+        "preferred_pct": 0.0,
+    }
+    monkeypatch.setattr(context, "get_asset_classes", lambda etf: voo_asset_class)
+    monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
+    monkeypatch.setattr(context, "get_fund_operations", _raise_value_error)
+
+    ctx = build_context([{"ticker": "VOO", "quantity": 10}])
+
+    assert ctx["asset_classes"] == {"VOO": voo_asset_class}
+    assert ctx["equity_holdings"] == {}
+    assert ctx["fund_operations"] == {}
+
+
+def test_build_context_omits_etf_from_asset_classes_when_its_fetch_fails_but_keeps_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    holdings = [
+        make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology"),
+        make_holding("MSFT", "Microsoft Corp", 0.20, 300.0, "QQQ", 20, "Technology"),
+    ]
+    monkeypatch.setattr(context, "_build_holdings", lambda portfolio: (holdings, []))
+    monkeypatch.setattr(context, "_weight_by_exposure", lambda h: [])
+
+    voo_asset_class: AssetClassRaw = {
+        "stock_pct": 90.0,
+        "bond_pct": 5.0,
+        "cash_pct": 5.0,
+        "preferred_pct": 0.0,
+    }
+
+    def fake_get_asset_classes(etf: str) -> AssetClassRaw:
+        if etf == "QQQ":
+            raise ValueError("boom")
+        return voo_asset_class
+
+    monkeypatch.setattr(context, "get_asset_classes", fake_get_asset_classes)
+    monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
+    monkeypatch.setattr(context, "get_fund_operations", _raise_value_error)
+
+    portfolio: list[Position] = [{"ticker": "VOO", "quantity": 10}, {"ticker": "QQQ", "quantity": 20}]
+    ctx = build_context(portfolio)
+
+    assert ctx["asset_classes"] == {"VOO": voo_asset_class}

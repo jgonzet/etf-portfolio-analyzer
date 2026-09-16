@@ -6,7 +6,6 @@ scope here).
 
 from app.metrics.context import MetricContext
 from app.metrics.registry import register_metric
-from app.services.market_data import get_fund_operations
 from app.types import ExpenseRatioByETF
 
 
@@ -15,9 +14,8 @@ def compute(ctx: MetricContext) -> dict:
     by_etf: list[ExpenseRatioByETF] = []
 
     for etf, usd_exposure in ctx["etf_usd_exposure"].items():
-        try:
-            raw = get_fund_operations(etf)
-        except Exception:
+        raw = ctx["fund_operations"].get(etf)
+        if raw is None:
             continue
 
         expense_ratio_pct = raw["expense_ratio_pct"]

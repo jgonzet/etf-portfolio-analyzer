@@ -6,7 +6,6 @@ from typing import cast
 
 from app.metrics.context import MetricContext
 from app.metrics.registry import register_metric
-from app.services.market_data import get_equity_holdings
 from app.types import ValuationByETF, ValuationSpreadMetric
 
 METRICS = ("pe", "pb", "ps", "pcf")
@@ -21,9 +20,8 @@ def compute(ctx: MetricContext) -> dict:
     by_etf: list[ValuationByETF] = []
 
     for etf, usd_exposure in ctx["etf_usd_exposure"].items():
-        try:
-            raw = get_equity_holdings(etf)
-        except Exception:
+        raw = ctx["equity_holdings"].get(etf)
+        if raw is None:
             continue
 
         by_etf.append(

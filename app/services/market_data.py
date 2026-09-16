@@ -8,12 +8,8 @@ from app.services.cache import CacheBackend, JsonFileCache
 from app.types import (
     AssetClassRaw,
     EquityHoldingsRaw,
-    ExcludedETF,
     FundOperationsRaw,
-    Position,
     RawHolding,
-    Holding,
-    ExposureBySymbol,
 )
 
 logger = logging.getLogger(__name__)
@@ -161,81 +157,3 @@ def get_fund_operations(ticker: str) -> FundOperationsRaw:
         _fund_operations_cache.set(ticker, fund_operations)
     return fund_operations
 
-
-def get_all_holdings(portfolio: list[Position]) -> tuple[list[Holding], list[ExcludedETF]]:
-    """Builds a list[Holding] from a portfolio. Does not yet merge ETFs that repeat.
-
-    Excludes ETFs whose data couldn't be fetched instead of dropping them
-    silently, distinguishing an invalid/delisted ticker (`not_found`) from a
-    transient failure (`fetch_error`).
-
-    Example holding:
-        {"Symbol": "NVDA", "Name": "NVIDIA Corp",
-         "holding_percent": 0.075486995, "etf_price": 701.65,
-         "sector": "Technology", "etf": "VOO", "quantity": 10}
-    """
-
-    all_holdings: list[Holding] = []
-    excluded: list[ExcludedETF] = []
-
-    for position in portfolio:
-        ticker = position["ticker"]
-        quantity = position["quantity"]
-
-        try:
-            raw_holdings = get_etf_holdings(ticker)
-
-            for raw_holding in raw_holdings:
-                symbol = raw_holding.get("Symbol")
-
-                holding: Holding = {
-                    **raw_holding,
-                    "sector": get_sector(symbol),
-                    "etf": ticker,
-                    "quantity": quantity,
-                }
-
-                all_holdings.append(holding)
-        except provider.ETFNotFoundError as e:
-            excluded.append({"ticker": ticker, "reason": "not_found", "detail": str(e)})
-        except Exception as e:
-            excluded.append({"ticker": ticker, "reason": "fetch_error", "detail": str(e)})
-
-    return all_holdings, excluded
-
-
-def weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
-    """Groups holdings by symbol and tracks how much each ETF contributes.
-
-    Example:
-        {"symbol": "NVDA", "name": "NVIDIA Corp", "sector": "Technology",
-         "total_exposure": 815.5456732675,
-         "exposure_by_etf": {"VOO": 529.6545004175, "QQQ": 285.89117285}}
-    """
-
-    exposed: dict[str, ExposureBySymbol] = {}
-
-    for holding in holdings:
-        symbol = holding["Symbol"]
-        etf = holding["etf"]
-        dollar_exposure = (
-            holding["etf_price"]
-            * holding["holding_percent"]
-            * holding["quantity"]
-        )
-
-        if symbol not in exposed:
-            exposed[symbol] = {
-                "symbol": symbol,
-                "name": holding["Name"],
-                "sector": holding["sector"],
-                "total_exposure": 0,
-                "exposure_by_etf": {}
-            }
-
-        exposed[symbol]["total_exposure"] += dollar_exposure
-        exposed[symbol]["exposure_by_etf"][etf] = (
-            exposed[symbol]["exposure_by_etf"].get(etf, 0) + dollar_exposure
-        )
-
-    return list(exposed.values())

@@ -6,7 +6,6 @@ from typing import cast
 
 from app.metrics.context import MetricContext
 from app.metrics.registry import register_metric
-from app.services.market_data import get_asset_classes
 from app.types import AssetClassByETF
 
 
@@ -15,9 +14,8 @@ def compute(ctx: MetricContext) -> dict:
     by_etf: list[AssetClassByETF] = []
 
     for etf, usd_exposure in ctx["etf_usd_exposure"].items():
-        try:
-            raw = get_asset_classes(etf)
-        except Exception:
+        raw = ctx["asset_classes"].get(etf)
+        if raw is None:
             continue
 
         bond_usd = usd_exposure * raw["bond_pct"] / 100

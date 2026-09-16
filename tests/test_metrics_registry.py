@@ -13,6 +13,9 @@ def make_context() -> MetricContext:
         "etf_usd_exposure": {},
         "total_usd_exposure": 0.0,
         "excluded": [],
+        "asset_classes": {},
+        "equity_holdings": {},
+        "fund_operations": {},
     }
 
 

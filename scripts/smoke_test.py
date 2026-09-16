@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""End-to-end smoke test for POST /analyze.
+
+Starts the real app (uvicorn), uploads `data/sample.csv`, checks the
+response has the full expected shape and a few sanity-checked values, then
+tears the server down. Hits real yfinance/Ollama — no mocks — since the
+point is to catch pipeline regressions that unit tests, which mock the
+fetch layer, wouldn't.
+
+Usage: uv run python scripts/smoke_test.py
+"""
+
+import json
+import mimetypes
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+HOST = "127.0.0.1"
+PORT = 8931
+BASE_URL = f"http://{HOST}:{PORT}"
+REPO_ROOT = Path(__file__).parent.parent
+SAMPLE_CSV = REPO_ROOT / "data" / "sample.csv"
+STARTUP_TIMEOUT_SECONDS = 20.0
+REQUEST_TIMEOUT_SECONDS = 120.0  # first run has to hit yfinance for every holding, uncached
+
+EXPECTED_RESPONSE_KEYS = {
+    "sectors",
+    "overlap",
+    "overlap_by_etf",
+    "concentration",
+    "top_holdings_chart",
+    "asset_class",
+    "valuation",
+    "expense_ratio",
+    "excluded_etfs",
+    "metrics_status",
+    "analysis",
+}
+EXPECTED_METRICS = {"sectors", "overlap", "concentration", "asset_class", "valuation", "expense_ratio"}
+
+
+class SmokeTestFailure(Exception):
+    pass
+
+
+def _wait_for_health() -> None:
+    deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(f"{BASE_URL}/health", timeout=2) as resp:
+                if resp.status == 200:
+                    return
+        except (urllib.error.URLError, ConnectionError):
+            pass
+        time.sleep(0.3)
+    raise SmokeTestFailure(f"Server didn't respond on {BASE_URL}/health within {STARTUP_TIMEOUT_SECONDS}s")
+
+
+def _post_analyze(csv_path: Path) -> dict:
+    boundary = uuid.uuid4().hex
+    csv_bytes = csv_path.read_bytes()
+    content_type = mimetypes.guess_type(csv_path.name)[0] or "text/csv"
+
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="{csv_path.name}"\r\n'
+        f"Content-Type: {content_type}\r\n\r\n"
+    ).encode() + csv_bytes + f"\r\n--{boundary}--\r\n".encode()
+
+    request = urllib.request.Request(
+        f"{BASE_URL}/analyze",
+        data=body,
+        method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise SmokeTestFailure(f"POST /analyze failed: {e.code} {e.read().decode(errors='replace')}") from e
+
+
+def _check(condition: bool, message: str) -> None:
+    if not condition:
+        raise SmokeTestFailure(message)
+
+
+def _run_checks(response: dict) -> None:
+    missing_keys = EXPECTED_RESPONSE_KEYS - response.keys()
+    _check(not missing_keys, f"Response is missing expected keys: {missing_keys}")
+
+    metrics_status = response["metrics_status"]
+    unavailable = {name: metrics_status[name] for name in EXPECTED_METRICS if not metrics_status.get(name, {}).get("available")}
+    _check(not unavailable, f"Some metrics failed to compute: {unavailable}")
+
+    sectors = response["sectors"]
+    _check(len(sectors) > 0, "No sectors returned — holdings/sector enrichment produced nothing")
+    percent_total = sum(s["percent"] for s in sectors)
+    _check(
+        abs(percent_total - 100.0) < 1.0,
+        f"Sector percentages should sum to ~100, got {percent_total}",
+    )
+
+    portfolio_asset_class = response["asset_class"]["portfolio"]
+    _check(
+        portfolio_asset_class["stock_pct"] > 50.0,
+        f"VOO+QQQ are equity ETFs, expected mostly stock_pct, got {portfolio_asset_class}",
+    )
+
+    excluded = response["excluded_etfs"]
+    if excluded:
+        print(f"  WARNING: {len(excluded)} ETF(s) excluded (non-fatal): {excluded}")
+
+    analysis = response["analysis"]
+    if not analysis["available"]:
+        print(f"  WARNING: LLM analysis unavailable (non-fatal): {analysis['summary']}")
+
+
+def main() -> int:
+    _check(SAMPLE_CSV.exists(), f"Sample CSV not found at {SAMPLE_CSV}")
+
+    print(f"Starting server on {BASE_URL} ...")
+    server = subprocess.Popen(
+        [
+            "uv", "run", "uvicorn", "app.main:app",
+            "--host", HOST, "--port", str(PORT),
+        ],
+        cwd=REPO_ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+    failure: SmokeTestFailure | None = None
+    try:
+        _wait_for_health()
+        print(f"Server up. POSTing {SAMPLE_CSV.name} to /analyze ...")
+        response = _post_analyze(SAMPLE_CSV)
+        _run_checks(response)
+    except SmokeTestFailure as e:
+        failure = e
+    finally:
+        server.terminate()
+        try:
+            output, _ = server.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            output, _ = server.communicate()
+
+    if failure is not None:
+        print(f"\nFAILED: {failure}")
+        print("\n--- server output ---")
+        print(output)
+        return 1
+
+    print("\nOK: /analyze returned the expected shape with sane values.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

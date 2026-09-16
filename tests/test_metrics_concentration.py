@@ -31,6 +31,9 @@ def make_context(
         "etf_usd_exposure": etf_usd_exposure,
         "total_usd_exposure": sum(etf_usd_exposure.values()),
         "excluded": [],
+        "asset_classes": {},
+        "equity_holdings": {},
+        "fund_operations": {},
     }
 
 
