@@ -8,8 +8,8 @@ import pytest
 import app.services.market_data as market_data
 from app.services import market_data_provider as provider
 from app.services.cache import JsonFileCache
-from app.services.market_data import get_all_holdings, group_by_sector, weight_by_exposure
-from app.types import ExposureBySymbol, Holding, Position, RawHolding
+from app.services.market_data import get_all_holdings, weight_by_exposure
+from app.types import Holding, Position, RawHolding
 
 
 def make_holding(
@@ -29,21 +29,6 @@ def make_holding(
         "sector": sector,
         "etf": etf,
         "quantity": quantity,
-    }
-
-
-def make_exposure(
-    symbol: str,
-    sector: str,
-    total_exposure: float,
-    exposure_by_etf: dict[str, float],
-) -> ExposureBySymbol:
-    return {
-        "symbol": symbol,
-        "name": symbol,
-        "sector": sector,
-        "total_exposure": total_exposure,
-        "exposure_by_etf": exposure_by_etf,
     }
 
 
@@ -151,36 +136,6 @@ def test_weight_by_exposure_overlap_sums_total_exposure_across_etfs(
     nvda = result["NVDA"]
     assert nvda["total_exposure"] == pytest.approx(1200.0 + 1500.0)
     assert set(nvda["exposure_by_etf"]) == {"VOO", "QQQ"}
-
-
-# --- group_by_sector --------------------------------------------------
-
-
-@pytest.fixture
-def weighted_two_sectors() -> list[ExposureBySymbol]:
-    return [
-        make_exposure("NVDA", "Technology", 600.0, {"VOO": 400.0, "QQQ": 200.0}),
-        make_exposure("MSFT", "Technology", 150.0, {"VOO": 150.0}),
-        make_exposure("JPM", "Financial Services", 250.0, {"SPY": 250.0}),
-    ]
-
-
-def test_group_by_sector_aggregates_symbols_in_same_sector(
-    weighted_two_sectors: list[ExposureBySymbol],
-) -> None:
-    result = {s["sector"]: s for s in group_by_sector(weighted_two_sectors)}
-
-    tech = result["Technology"]
-    assert tech["total_exposure"] == pytest.approx(750.0)
-    assert tech["exposure_by_etf"] == pytest.approx({"VOO": 550.0, "QQQ": 200.0})
-
-
-def test_group_by_sector_percent_adds_up_to_100(
-    weighted_two_sectors: list[ExposureBySymbol],
-) -> None:
-    result = group_by_sector(weighted_two_sectors)
-
-    assert sum(s["percent"] for s in result) == pytest.approx(100.0)
 
 
 # --- cache orchestration: get_etf_holdings / get_sector ----------------

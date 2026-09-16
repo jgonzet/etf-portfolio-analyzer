@@ -2,18 +2,19 @@ import os
 
 import ollama
 
+from app.metrics.sector_exposure import CONCENTRATION_THRESHOLD_PERCENT
 from app.types import LLMAnalysis, SectorExposure
 
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "llama3.1"
 OLLAMA_TIMEOUT_SECONDS = 30.0
-CONCENTRATION_THRESHOLD_PERCENT = 35.0
 
 
 def _build_prompt(sectors: list[SectorExposure]) -> str:
     lines = [
         f"- {s['sector']}: {s['percent']}% (${s['total_exposure']:,.2f}), "
         f"ETFs: {', '.join(s['exposure_by_etf'])}"
+        + (" [CONCENTRADO]" if s["is_concentrated"] else "")
         for s in sectors
     ]
     return (
@@ -23,21 +24,21 @@ def _build_prompt(sectors: list[SectorExposure]) -> str:
         "exposición ya está sumada en un solo sector.\n\n"
         "Datos del portfolio:\n" + "\n".join(lines) + "\n\n"
         "Criterio de análisis:\n"
-        f"- Un portfolio bien diversificado no debería tener ningún sector "
-        f"individual por encima de ~{CONCENTRATION_THRESHOLD_PERCENT:.0f}% de la "
-        "exposición total. Por encima de ese umbral hay concentración de riesgo "
-        "sectorial, incluso si el portfolio combina varios ETFs distintos.\n"
+        f"- Los sectores marcados como [CONCENTRADO] ya superan, en cálculo exacto, "
+        f"el umbral de riesgo de concentración (~{CONCENTRATION_THRESHOLD_PERCENT:.0f}% "
+        "de la exposición total). No vuelvas a calcular ni cuestionar ese umbral: "
+        "tomalo como un dato dado.\n"
         "- Prestá atención especial al overlap silencioso: si varios ETFs del "
         "portfolio comparten el mismo sector dominante, el efecto diversificador "
         "de tener 'varios ETFs' es más aparente que real.\n\n"
         "Tu respuesta (4-6 oraciones, en español, directa y accionable):\n"
-        "1. Identificá el/los sector(es) más concentrados y su porcentaje.\n"
-        f"2. Indicá si superan el umbral de riesgo (~{CONCENTRATION_THRESHOLD_PERCENT:.0f}%) "
-        "o están en un rango razonable.\n"
-        "3. Sugerí en qué dirección diversificar (ej: reducir exposición a Technology, "
+        "1. Si hay sectores marcados como [CONCENTRADO], identificalos y explicá el riesgo "
+        "de concentración que representan. Si no hay ninguno, indicá que la cartera está "
+        "en un rango razonable.\n"
+        "2. Sugerí en qué dirección diversificar (ej: reducir exposición a Technology, "
         "aumentar en sectores defensivos como Utilities o Consumer Staples), sin "
         "recomendar tickers o ETFs específicos.\n"
-        "4. No uses frases genéricas tipo 'consulte a un asesor financiero'."
+        "3. No uses frases genéricas tipo 'consulte a un asesor financiero'."
     )
 
 

@@ -38,6 +38,7 @@ class SectorExposure(TypedDict):
     total_exposure: float
     percent: float
     exposure_by_etf: dict[str, float]
+    is_concentrated: bool
 
 
 class LLMAnalysis(TypedDict):
