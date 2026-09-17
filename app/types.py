@@ -146,12 +146,35 @@ class AssetClassByETF(TypedDict):
     preferred_usd: float
 
 
+class AssetClassCategoryEntry(TypedDict):
+    etf: str
+    usd: float
+    pct_of_category: float
+
+
+class AssetClassCategoryRest(TypedDict):
+    usd: float
+    pct_of_category: float
+    count: int
+
+
+class AssetClassCategoryBreakdown(TypedDict):
+    """Top-5-contributing-ETFs + everyone else grouped, for one category
+    (bond/cash/preferred) — sorted descending by `usd`, `rest` is the tail
+    of that same order. Lets narration answer "why do I have so much in
+    bonds" by reading this directly, no lookup into `by_etf` needed.
+    """
+
+    top: list[AssetClassCategoryEntry]
+    rest: AssetClassCategoryRest
+
+
 class AssetClassResult(TypedDict):
     portfolio: AssetClassPortfolio
     by_etf: list[AssetClassByETF]
-    bond_ranking: list[str]
-    cash_ranking: list[str]
-    preferred_ranking: list[str]
+    bond_breakdown: AssetClassCategoryBreakdown
+    cash_breakdown: AssetClassCategoryBreakdown
+    preferred_breakdown: AssetClassCategoryBreakdown
 
 
 # --- valuation ----------------------------------------------------------

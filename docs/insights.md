@@ -238,9 +238,9 @@ Tu respuesta (3-5 oraciones, en español, directa y accionable):
 several stock ETFs can look diversified while having zero real defensive
 cushion.
 
-**Input** (yfinance's `asset_classes` per ETF, aggregated at portfolio level
-weighted by `usd_exposure`; three independent rankings by dollar amount, not
-by %):
+**Data** (yfinance's `asset_classes` per ETF, aggregated at portfolio level
+weighted by `usd_exposure`) — closed and implemented 2026-09-17
+(`app/metrics/asset_class.py`):
 
 ```json
 "asset_class": {
@@ -251,27 +251,96 @@ by %):
     {"etf": "VOO", "usd_exposure": 1000, "stock_pct": 99.9, "bond_pct": 0, "cash_pct": 0.1, "preferred_pct": 0,
      "bond_usd": 0, "cash_usd": 1, "preferred_usd": 0}
   ],
-  "bond_ranking": ["SPYM", "VOO", "QQQ"],
-  "cash_ranking": ["SPYM", "VOO", "QQQ"],
-  "preferred_ranking": ["SPYM", "VOO", "QQQ"]
+  "bond_breakdown": {
+    "top": [
+      {"etf": "SPYM", "usd": 30, "pct_of_category": 100.0}
+    ],
+    "rest": {"usd": 0, "pct_of_category": 0.0, "count": 0}
+  },
+  "cash_breakdown": {
+    "top": [
+      {"etf": "SPYM", "usd": 12, "pct_of_category": 92.3},
+      {"etf": "VOO", "usd": 1, "pct_of_category": 7.7}
+    ],
+    "rest": {"usd": 0, "pct_of_category": 0.0, "count": 0}
+  },
+  "preferred_breakdown": {
+    "top": [
+      {"etf": "SPYM", "usd": 3, "pct_of_category": 100.0}
+    ],
+    "rest": {"usd": 0, "pct_of_category": 0.0, "count": 0}
+  }
 }
 ```
 
 yfinance's `convertible`/`other` are left out as marginal, unless a future
-case shows otherwise.
+case shows otherwise. The `bond_ranking`/`cash_ranking`/`preferred_ranking`
+fields from the original design (bare, unordered-value ETF lists) were
+dropped — `*_breakdown` supersedes them with the same ordering plus the
+dollar amount and % already attached, so nothing reads the old rankings
+anymore.
 
-**Consumers:** `portfolio` → KPI (dashboard summary). `by_etf` + the three
-rankings → Narration.
+**Consumers:** `portfolio` → KPI (dashboard summary) **and** the headline
+narration fact. `by_etf` → KPI (per-ETF table). `bond_breakdown` /
+`cash_breakdown` / `preferred_breakdown` → Narration, but only as backup for
+a follow-up question, not proactively — see below.
 
-**Tentative narration direction:** bond, cash, and preferred are evaluated as
-**three separate categories**, never combined into a single "non-stock"
-ranking — mixing them hides that they're different risks (cash is idle money
-with no market risk; bond carries its own rate/credit risk; preferred is a
-hybrid). For each category, flag the ETF contributing the most in dollars
-(not %) — a small ETF with a high % can contribute less real money than a
-large one with a low %. No hard Python threshold: the LLM decides if the
-magnitude is worth mentioning, including preferred (which may not be worth
-naming if marginal).
+**Narration direction (closed 2026-09-17):** this insight has two very
+different jobs, not one:
+1. **Headline, always said:** state the portfolio's actual composition out
+   loud, straight from `portfolio` (e.g. "your portfolio is 98% stock, with
+   a small 1.5% in bonds and negligible cash/preferred") — no computation
+   left for the LLM here, just phrasing.
+2. **Backup for "why do I have so much in X", only on demand:** each
+   `*_breakdown` already answers "which ETFs, and how much of category X
+   they explain" — top 5 by dollar amount plus one aggregated "everyone
+   else" entry, both already carrying their % share of that category. The
+   LLM reads this directly when asked; it doesn't rank or compute anything,
+   it just narrates the numbers that are already there. Bond, cash and
+   preferred stay three separate breakdowns on purpose — mixing them into
+   one "non-stock" number would hide that they're different risks (cash is
+   idle money with no market risk; bond carries rate/credit risk; preferred
+   is a hybrid).
+
+Unlike concentration, there's deliberately no `"normal"/"moderate"/"high"`
+classification here — the headline `portfolio` split is just stated as-is,
+without judging it as good or bad, and the breakdown data is purely
+descriptive support for a follow-up question.
+
+**Tentative narration prompt (draft, starting point for Fase 2 — not
+implemented, `llm.py` untouched):**
+
+```
+Sos un analista financiero. A continuación tenés la composición del
+portfolio del usuario en acciones, bonos, cash y acciones preferentes, ya
+calculada y ponderada por lo que realmente tiene invertido en cada ETF.
+
+Composición del portafolio: {stock_pct}% acciones, {bond_pct}% bonos,
+{cash_pct}% cash, {preferred_pct}% preferentes.
+
+Respaldo por categoría, por si el usuario pregunta "¿de dónde viene esto?"
+(ETF: monto en USD, % que representa dentro de esa categoría — ya ordenado
+de mayor a menor):
+- Bonos: {top 5 de bond_breakdown.top}, más ${bond_breakdown.rest.usd}
+  ({bond_breakdown.rest.pct_of_category}%) repartido en
+  {bond_breakdown.rest.count} ETFs más.
+- Cash: {mismo formato con cash_breakdown}
+- Preferentes: {mismo formato con preferred_breakdown}
+
+Criterio de análisis:
+- Los % de composición y de cada breakdown ya están calculados, no
+  recalcules ni cuestiones esos números.
+- No hay un umbral de "esto es mucho/poco" para esta métrica en particular
+  — no la trates como una alerta. Simplemente informá la composición real.
+
+Tu respuesta (2-4 oraciones, en español, directa):
+1. Decí la composición del portafolio tal cual está (acciones vs. el resto).
+2. Si el bond_pct, cash_pct o preferred_pct del portafolio es notoriamente
+   bajo o nulo, mencionalo como dato relevante (poco colchón defensivo).
+3. No entres en el detalle por ETF del respaldo (`*_breakdown`) a menos que
+   el usuario pregunte específicamente por una categoría — esa parte del
+   dato existe para responder ese follow-up, no para el resumen inicial.
+```
 
 **Open pending item:** validate against more real portfolios before trusting
 the stability of these yfinance fields for country/region ETFs — one tested
