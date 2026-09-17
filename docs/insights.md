@@ -122,19 +122,33 @@ ETFs, ends up being a disproportionate slice of the portfolio? Different from
 sector exposure: a sector groups many companies together, this insight looks
 at whether one specific company carries too much weight.
 
-**Input** (same `ExposureBySymbol` as overlap, sorted by `total_exposure`,
-with `etf_count` explicit per row):
+**Data** (same `ExposureBySymbol` as overlap, sorted by `total_exposure`,
+with `etf_count` explicit per row) — closed and implemented 2026-09-17
+(`app/metrics/concentration.py`):
 
 ```json
 "concentration": {
   "holdings": [
     {"symbol": "NVDA", "sector": "Technology", "total_exposure": 730,
-     "pct_of_portfolio": 36.5, "etf_count": 2,
-     "exposure_by_etf": {"VOO": 300, "QQQ": 280}}
-  ],
-  "threshold_pct": null
+     "pct_of_portfolio": 36.5, "pct_of_sector": 62.0, "etf_count": 2,
+     "exposure_by_etf": {"VOO": 300, "QQQ": 280},
+     "portfolio_overweight_level": "high", "sector_overweight_level": "moderate"}
+  ]
 }
 ```
+
+`pct_of_sector` is the same idea as `pct_of_portfolio` but scoped to the
+holding's own sector (its share of that sector's total exposure, not the
+whole portfolio). `portfolio_overweight_level` / `sector_overweight_level`
+are one of `"normal"`, `"moderate"`, `"high"` — Python already compares the
+holding's real USD exposure against a "fair share" baseline (that universe's
+total USD divided by how many distinct holdings are in it — the whole
+portfolio for the first field, just that sector for the second) and
+classifies the result: under 2x fair share is `"normal"`, 2x-3x is
+`"moderate"` (border included), 3x or more is `"high"` (border included).
+This is deliberately relative, not a fixed %, so a portfolio concentrated in
+very few holdings on purpose doesn't get flagged just for being small (see
+`app/metrics/concentration.py::_overweight_level`).
 
 **Input — bar chart** (top 20 + rest, same underlying data, different
 consumer):
@@ -151,19 +165,63 @@ consumer):
 **Consumers:** `concentration.holdings` → Narration. `top_holdings_chart` →
 Chart (vertical bars, top 20 + one final bar grouping the rest).
 
-**Tentative narration direction:** prioritize narrating holdings that
-combine high concentration **with** low `etf_count` — those are actionable
-via a single sale ("sell X, it's the root of your overexposure"). High
-concentration with high `etf_count` is treated as a structural market
-pattern rather than something a single sale fixes — or left out of the
-narration if it doesn't add actionable value. Don't sort by
-`pct_of_portfolio` alone: the combination with `etf_count` is what should
-drive what gets mentioned. Same caveat as insight 2: to be finalized
-insight-by-insight when the actual prompt is written.
+**Narration direction (closed 2026-09-17):** the overweight levels are
+already computed — the LLM's job is only to read and phrase them, never to
+judge what counts as "too much" itself. Prioritize narrating holdings marked
+`"high"` on either axis; if there are several, prefer the ones with a low
+`etf_count` — those are the most directly actionable ("sell X, it's the root
+of your overexposure"), while a `"high"` holding spread across many ETFs
+reads more like a structural market pattern than something a single sale
+fixes. Mention `"moderate"` holdings only if there's nothing `"high"` to
+talk about, to avoid noise. Use `pct_of_sector` together with sector
+exposure (insight 1) to call out when a sector's concentration is really
+just one company in disguise (e.g. "your 35% in Technology is basically all
+NVDA") — `sector_overweight_level` already tells the LLM when that's worth
+mentioning. Don't sort or judge by `pct_of_portfolio`/`pct_of_sector` alone:
+the precomputed levels are what should drive what gets mentioned.
+
+**Tentative narration prompt (draft, starting point for Fase 2 — not
+implemented, `llm.py` untouched):**
+
+```
+Sos un analista financiero. A continuación tenés las empresas (holdings) del
+portfolio del usuario en las que más plata tiene invertida, sumando lo que
+aporta cada uno de sus ETFs. El análisis de sobre-exposición ya está
+resuelto en Python — no hace falta que lo vuelvas a calcular.
+
+Datos del portfolio (empresa: sector, exposición en USD, % del portafolio,
+% del sector, en cuántos ETFs aparece, nivel de sobre-exposición vs.
+portafolio, nivel de sobre-exposición vs. su sector):
+- NVDA (Technology): $730, 36.5% del portafolio, 62.0% del sector, 2 ETFs
+  (VOO, QQQ). Sobre-exposición vs. portafolio: ALTA. Sobre-exposición vs.
+  sector: MODERADA.
+- ...
+
+Criterio de análisis:
+- ALTA y MODERADA ya están calculadas comparando la plata real invertida en
+  cada empresa contra un reparto parejo esperado (100% dividido la cantidad
+  de empresas del portafolio, o de su sector). No cuestiones ni recalcules
+  ese criterio, tomalo como un dato dado.
+- Priorizá las empresas marcadas ALTA. Si hay varias, dale prioridad a las
+  que aparecen en pocos ETFs — esas se resuelven con una sola venta.
+- Si una empresa tiene % de sector alto además de sobre-exposición de
+  sector ALTA o MODERADA, señalá que la concentración de ese sector viene
+  principalmente de ella.
+- No listes cada empresa una por una: resumí el panorama general y bajá a
+  1-2 ejemplos concretos como mucho.
+- No uses frases genéricas tipo "consulte a un asesor financiero".
+
+Tu respuesta (3-5 oraciones, en español, directa y accionable):
+1. Si hay empresas marcadas ALTA, identificalas y explicá el riesgo que
+   representan. Si no hay ninguna, indicá que no hay sobre-exposición
+   relevante a nivel empresa.
+2. Si corresponde, señalá si esa sobre-exposición viene acompañada de una
+   concentración de sector fuerte (ver arriba).
+3. Sugerí una dirección de acción concreta (ej: reducir posición en X),
+   sin sugerir tickers/ETFs de reemplazo específicos.
+```
 
 **Open pending items:**
-- `threshold_pct` — tentative value, not yet defined; may be dropped
-  entirely if it doesn't prove useful in real use.
 - **Distribution histogram** ("how many companies fall into each % of
   portfolio coverage" bucket, with sufficiently fine bins) — noted as a
   possible richer visualization of this same insight, beyond a simple
@@ -314,8 +372,6 @@ valid comparison point.
   `not_found` (invalid ticker, e.g. the real SPYM case) vs. `fetch_error`
   (timeout/network) — today `get_all_holdings` silently drops them with no
   trace.
-- Holding concentration threshold (`concentration.threshold_pct`) — open, not
-  yet defined.
 - Concentration distribution histogram (see insight 3) — data-only for now,
   visualization shape deferred.
 - Short FAQ/wiki as supporting material, for educational content that

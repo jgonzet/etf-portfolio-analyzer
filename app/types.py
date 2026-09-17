@@ -75,18 +75,26 @@ class OverlapResult(TypedDict):
 # --- concentration ----------------------------------------------------------
 
 
+OverweightLevel = Literal["normal", "moderate", "high"]
+"""How far a holding's real USD exposure sits above its "fair share" (total
+USD of its comparison universe / number of distinct holdings in it): under
+2x fair share is "normal", 2x-3x is "moderate", 3x or more is "high"."""
+
+
 class ConcentrationHolding(TypedDict):
     symbol: str
     sector: str
     total_exposure: float
     pct_of_portfolio: float
+    pct_of_sector: float
     etf_count: int
     exposure_by_etf: dict[str, float]
+    portfolio_overweight_level: OverweightLevel
+    sector_overweight_level: OverweightLevel
 
 
 class ConcentrationResult(TypedDict):
     holdings: list[ConcentrationHolding]
-    threshold_pct: float | None
 
 
 class TopHoldingChartEntry(TypedDict):

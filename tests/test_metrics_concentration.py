@@ -139,13 +139,133 @@ def test_compute_empty_weighted_returns_all_zeroed_output() -> None:
     assert result["top_holdings_chart"]["rest"] == {"total_exposure": 0.0, "pct_of_portfolio": 0.0, "count": 0}
 
 
-# --- threshold_pct --------------------------------------------------
+# --- pct_of_sector --------------------------------------------------
 
 
-def test_compute_threshold_pct_is_always_none() -> None:
-    weighted = [make_exposure("AAA", "Technology", 100.0, {"VOO": 100.0})]
-    ctx = make_context(weighted, {"VOO": 100.0})
+def test_compute_pct_of_sector_is_share_within_own_sector_not_portfolio() -> None:
+    weighted = [
+        make_exposure("AAA", "Technology", 300.0, {"VOO": 300.0}),
+        make_exposure("BBB", "Technology", 700.0, {"VOO": 700.0}),
+        make_exposure("CCC", "Utilities", 1000.0, {"VOO": 1000.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 2000.0})
+
+    result = compute(ctx)
+    by_symbol = {h["symbol"]: h for h in result["concentration"]["holdings"]}
+
+    # Technology sector totals 1000 (300 + 700) — independent of the 1000 in Utilities.
+    assert by_symbol["AAA"]["pct_of_sector"] == pytest.approx(30.0)
+    assert by_symbol["BBB"]["pct_of_sector"] == pytest.approx(70.0)
+    # Alone in its sector: 100% of it, regardless of the portfolio total.
+    assert by_symbol["CCC"]["pct_of_sector"] == pytest.approx(100.0)
+
+
+# --- portfolio_overweight_level ------------------------------------------
+
+
+def test_compute_portfolio_overweight_level_moderate_at_exactly_2x_fair_share() -> None:
+    # 3 holdings, total 600 -> fair share 200. AAA=400 is exactly 2x that.
+    weighted = [
+        make_exposure("AAA", "Technology", 400.0, {"VOO": 400.0}),
+        make_exposure("BBB", "Utilities", 100.0, {"VOO": 100.0}),
+        make_exposure("CCC", "Energy", 100.0, {"VOO": 100.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 600.0})
+
+    result = compute(ctx)
+    by_symbol = {h["symbol"]: h for h in result["concentration"]["holdings"]}
+
+    assert by_symbol["AAA"]["portfolio_overweight_level"] == "moderate"
+
+
+def test_compute_portfolio_overweight_level_high_at_exactly_3x_fair_share() -> None:
+    # 4 holdings, total 1200 -> fair share 300. AAA=900 is exactly 3x that.
+    weighted = [
+        make_exposure("AAA", "Technology", 900.0, {"VOO": 900.0}),
+        make_exposure("BBB", "Utilities", 100.0, {"VOO": 100.0}),
+        make_exposure("CCC", "Energy", 100.0, {"VOO": 100.0}),
+        make_exposure("DDD", "Healthcare", 100.0, {"VOO": 100.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 1200.0})
+
+    result = compute(ctx)
+    by_symbol = {h["symbol"]: h for h in result["concentration"]["holdings"]}
+
+    assert by_symbol["AAA"]["portfolio_overweight_level"] == "high"
+
+
+def test_compute_portfolio_overweight_level_normal_when_evenly_split() -> None:
+    weighted = [
+        make_exposure("AAA", "Technology", 100.0, {"VOO": 100.0}),
+        make_exposure("BBB", "Utilities", 100.0, {"VOO": 100.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 200.0})
+
+    result = compute(ctx)
+    by_symbol = {h["symbol"]: h for h in result["concentration"]["holdings"]}
+
+    assert by_symbol["AAA"]["portfolio_overweight_level"] == "normal"
+    assert by_symbol["BBB"]["portfolio_overweight_level"] == "normal"
+
+
+def test_compute_portfolio_overweight_level_normal_when_only_one_holding() -> None:
+    # N=1: fair share == the holding's own exposure, ratio is always 1.
+    weighted = [make_exposure("AAA", "Technology", 999.0, {"VOO": 999.0})]
+    ctx = make_context(weighted, {"VOO": 999.0})
 
     result = compute(ctx)
 
-    assert result["concentration"]["threshold_pct"] is None
+    assert result["concentration"]["holdings"][0]["portfolio_overweight_level"] == "normal"
+
+
+# --- sector_overweight_level ------------------------------------------
+
+
+def test_compute_sector_overweight_level_uses_sector_fair_share_not_portfolio() -> None:
+    # Same numbers as the portfolio moderate-boundary test, but all in one sector
+    # (Technology) plus a large, unrelated holding in a different sector that
+    # must NOT affect this sector's fair share.
+    weighted = [
+        make_exposure("AAA", "Technology", 400.0, {"VOO": 400.0}),
+        make_exposure("BBB", "Technology", 100.0, {"VOO": 100.0}),
+        make_exposure("CCC", "Technology", 100.0, {"VOO": 100.0}),
+        make_exposure("ZZZ", "Financial Services", 100_000.0, {"VOO": 100_000.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 100_600.0})
+
+    result = compute(ctx)
+    by_symbol = {h["symbol"]: h for h in result["concentration"]["holdings"]}
+
+    assert by_symbol["AAA"]["sector_overweight_level"] == "moderate"
+    # ZZZ dwarfs the portfolio total but is irrelevant to Technology's own fair share.
+    assert by_symbol["ZZZ"]["sector_overweight_level"] == "normal"
+
+
+def test_compute_sector_overweight_level_normal_when_alone_in_its_sector() -> None:
+    # AAA is the only Technology holding: sector fair share == its own exposure
+    # (ratio 1), no matter how dominant it is over the rest of the portfolio.
+    weighted = [
+        make_exposure("AAA", "Technology", 999_000.0, {"VOO": 999_000.0}),
+        make_exposure("BBB", "Utilities", 1_000.0, {"VOO": 1_000.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 1_000_000.0})
+
+    result = compute(ctx)
+
+    aaa = next(h for h in result["concentration"]["holdings"] if h["symbol"] == "AAA")
+    assert aaa["sector_overweight_level"] == "normal"
+
+
+# --- zero total guard (pct_of_sector + overweight levels) -----------------
+
+
+def test_compute_pct_of_sector_and_overweight_levels_are_safe_when_total_exposure_is_zero() -> None:
+    weighted = [make_exposure("AAA", "Technology", 0.0, {"VOO": 0.0})]
+    ctx = make_context(weighted, {"VOO": 0.0})
+
+    result = compute(ctx)
+    holding = result["concentration"]["holdings"][0]
+
+    assert holding["pct_of_sector"] == 0.0
+    assert holding["portfolio_overweight_level"] == "normal"
+    assert holding["sector_overweight_level"] == "normal"
