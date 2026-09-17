@@ -150,20 +150,45 @@ This is deliberately relative, not a fixed %, so a portfolio concentrated in
 very few holdings on purpose doesn't get flagged just for being small (see
 `app/metrics/concentration.py::_overweight_level`).
 
-**Input — bar chart** (top 20 + rest, same underlying data, different
-consumer):
+**Visualization direction (closed 2026-09-17)** — bar chart, top 20 + rest,
+same underlying data as `holdings` but a different consumer (no LLM
+involved, pure chart data). Confirmed as the right shape for "which are my
+biggest holdings"; no frontend renders it yet (`app/static/app.js` today
+only renders the `sectors` table), so this is written for the future
+frontend session, not against an existing UI.
 
 ```json
 "top_holdings_chart": {
   "top": [
-    {"symbol": "NVDA", "sector": "Technology", "total_exposure": 730, "pct_of_portfolio": 36.5}
+    {"symbol": "NVDA", "sector": "Technology", "total_exposure": 730,
+     "pct_of_portfolio": 36.5, "portfolio_overweight_level": "high"}
   ],
   "rest": {"total_exposure": 145, "pct_of_portfolio": 7.25, "count": 34}
 }
 ```
 
+Each `top` entry carries `portfolio_overweight_level` (same value as in
+`holdings`, reused — not recomputed) so the future frontend can color the
+bars by risk level (e.g. red/high, moderate/medium, normal/low) without
+needing to cross-reference the holdings list. Deliberately minimal
+otherwise: no `pct_of_sector` or `sector_overweight_level` here — this chart
+is about portfolio-wide size, not sector-level detail, and the rule agreed
+on is to keep this chart single-purpose (exposure + risk color only) rather
+than overloading it with every field available.
+
+**Rendering constraint for the frontend session (no data change, just a
+warning):** `rest` is a single aggregate that can end up much larger than
+any individual `top` bar in a portfolio spread across many small holdings
+(e.g. `rest` at 80% while the largest individual holding is 15% — still a
+lot of concentration in a 500+-holding portfolio). Don't put `rest` on the
+same linear scale as the `top` bars — it would visually flatten legitimately
+large individual holdings. `top` and `rest` are already separate fields for
+this reason; render them with distinct visual treatment (e.g. different
+styling, not just another bar in the same scale).
+
 **Consumers:** `concentration.holdings` → Narration. `top_holdings_chart` →
-Chart (vertical bars, top 20 + one final bar grouping the rest).
+Chart (vertical bars, top 20 + one final bar grouping the rest, styled
+separately per the constraint above).
 
 **Narration direction (closed 2026-09-17):** the overweight levels are
 already computed — the LLM's job is only to read and phrase them, never to

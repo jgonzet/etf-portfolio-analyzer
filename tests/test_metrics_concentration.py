@@ -101,6 +101,26 @@ def test_compute_top_n_boundary_with_21_holdings_puts_one_in_rest() -> None:
     assert result["top_holdings_chart"]["rest"]["total_exposure"] == pytest.approx(980.0)
 
 
+# --- top_holdings_chart carries the same overweight level as holdings ------
+
+
+def test_compute_top_holdings_chart_entry_carries_portfolio_overweight_level() -> None:
+    weighted = [
+        make_exposure("AAA", "Technology", 900.0, {"VOO": 900.0}),
+        make_exposure("BBB", "Utilities", 100.0, {"VOO": 100.0}),
+        make_exposure("CCC", "Energy", 100.0, {"VOO": 100.0}),
+        make_exposure("DDD", "Healthcare", 100.0, {"VOO": 100.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 1200.0})
+
+    result = compute(ctx)
+    holdings_level = {h["symbol"]: h["portfolio_overweight_level"] for h in result["concentration"]["holdings"]}
+    chart_level = {e["symbol"]: e["portfolio_overweight_level"] for e in result["top_holdings_chart"]["top"]}
+
+    assert holdings_level == chart_level
+    assert chart_level["AAA"] == "high"
+
+
 # --- zero total guard --------------------------------------------------
 
 

@@ -70,6 +70,7 @@ def compute(ctx: MetricContext) -> dict:
             "sector": h["sector"],
             "total_exposure": h["total_exposure"],
             "pct_of_portfolio": h["pct_of_portfolio"],
+            "portfolio_overweight_level": h["portfolio_overweight_level"],
         }
         for h in top
     ]

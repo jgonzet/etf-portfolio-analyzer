@@ -102,6 +102,7 @@ class TopHoldingChartEntry(TypedDict):
     sector: str
     total_exposure: float
     pct_of_portfolio: float
+    portfolio_overweight_level: OverweightLevel
 
 
 class TopHoldingsChartRest(TypedDict):
