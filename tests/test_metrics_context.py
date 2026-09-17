@@ -25,6 +25,7 @@ def make_holding(
     etf: str,
     quantity: float,
     sector: str,
+    pe: float | None = None,
 ) -> Holding:
     return {
         "Symbol": symbol,
@@ -32,6 +33,7 @@ def make_holding(
         "holding_percent": holding_percent,
         "etf_price": etf_price,
         "sector": sector,
+        "pe": pe,
         "etf": etf,
         "quantity": quantity,
     }
@@ -109,14 +111,17 @@ def _fake_get_etf_holdings(ticker: str) -> list[RawHolding]:
     return RAW_HOLDINGS_BY_ETF[ticker]
 
 
-def _fake_get_sector(symbol: str) -> str:
-    return SECTOR_BY_SYMBOL[symbol]
+PE_BY_SYMBOL = {"NVDA": 45.2, "MSFT": 30.1, "AAPL": None}
+
+
+def _fake_get_company_profile(symbol: str) -> dict:
+    return {"sector": SECTOR_BY_SYMBOL[symbol], "pe": PE_BY_SYMBOL[symbol]}
 
 
 @pytest.fixture
 def mock_context_fetch(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(context, "get_etf_holdings", _fake_get_etf_holdings)
-    monkeypatch.setattr(context, "get_sector", _fake_get_sector)
+    monkeypatch.setattr(context, "get_company_profile", _fake_get_company_profile)
 
 
 def test_build_holdings_adds_sector_etf_and_quantity(mock_context_fetch: None) -> None:
@@ -131,8 +136,18 @@ def test_build_holdings_adds_sector_etf_and_quantity(mock_context_fetch: None) -
     assert excluded == []
     nvda_from_voo = next(h for h in holdings if h["Symbol"] == "NVDA" and h["etf"] == "VOO")
     assert nvda_from_voo["sector"] == "Technology"
+    assert nvda_from_voo["pe"] == 45.2
     assert nvda_from_voo["quantity"] == 10
     assert nvda_from_voo["holding_percent"] == 0.30
+
+
+def test_build_holdings_carries_none_pe_when_company_has_no_meaningful_pe(
+    mock_context_fetch: None,
+) -> None:
+    holdings, _ = _build_holdings([{"ticker": "QQQ", "quantity": 20}])
+
+    aapl = next(h for h in holdings if h["Symbol"] == "AAPL")
+    assert aapl["pe"] is None
 
 
 def test_build_holdings_skips_etf_that_raises(mock_context_fetch: None) -> None:
@@ -152,9 +167,10 @@ def test_build_holdings_skips_etf_that_raises(mock_context_fetch: None) -> None:
 def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the module cache singletons at tmp_path and force CACHE_ENABLED on.
 
-    `context.get_etf_holdings`/`context.get_sector` are the same function
-    objects as `market_data`'s (imported, not reimplemented), so patching the
-    cache singletons here exercises the real cache chain through `context`.
+    `context.get_etf_holdings`/`context.get_company_profile` are the same
+    function objects as `market_data`'s (imported, not reimplemented), so
+    patching the cache singletons here exercises the real cache chain
+    through `context`.
     """
     monkeypatch.setattr(
         market_data,
@@ -163,8 +179,8 @@ def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setattr(
         market_data,
-        "_sector_cache",
-        JsonFileCache(tmp_path / "sectors.json", market_data.CACHE_TTL_SECONDS),
+        "_company_profile_cache",
+        JsonFileCache(tmp_path / "company_profiles.json", market_data.CACHE_TTL_SECONDS),
     )
     monkeypatch.setattr(market_data, "CACHE_ENABLED", True)
     return tmp_path
@@ -174,7 +190,7 @@ def test_build_holdings_skips_etf_when_fetch_fails_and_no_cache(
     isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
-    monkeypatch.setattr(provider, "fetch_sector", lambda symbol: "Technology")
+    monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": None})
 
     holdings, excluded = _build_holdings([{"ticker": "QQQ", "quantity": 5}])
 
@@ -188,10 +204,10 @@ def test_build_holdings_skips_etf_when_fetch_fails_and_no_cache(
 @pytest.fixture
 def holdings_two_etfs_with_overlap() -> list[Holding]:
     return [
-        make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology"),
-        make_holding("MSFT", "Microsoft Corp", 0.20, 400.0, "VOO", 10, "Technology"),
-        make_holding("NVDA", "NVIDIA Corp", 0.25, 300.0, "QQQ", 20, "Technology"),
-        make_holding("AAPL", "Apple Inc", 0.15, 300.0, "QQQ", 20, "Technology"),
+        make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology", pe=45.2),
+        make_holding("MSFT", "Microsoft Corp", 0.20, 400.0, "VOO", 10, "Technology", pe=30.1),
+        make_holding("NVDA", "NVIDIA Corp", 0.25, 300.0, "QQQ", 20, "Technology", pe=45.2),
+        make_holding("AAPL", "Apple Inc", 0.15, 300.0, "QQQ", 20, "Technology", pe=None),
     ]
 
 
@@ -221,6 +237,16 @@ def test_weight_by_exposure_overlap_sums_total_exposure_across_etfs(
     nvda = result["NVDA"]
     assert nvda["total_exposure"] == pytest.approx(1200.0 + 1500.0)
     assert set(nvda["exposure_by_etf"]) == {"VOO", "QQQ"}
+
+
+def test_weight_by_exposure_carries_pe_as_a_company_level_fact(
+    holdings_two_etfs_with_overlap: list[Holding],
+) -> None:
+    result = {e["symbol"]: e for e in _weight_by_exposure(holdings_two_etfs_with_overlap)}
+
+    assert result["NVDA"]["pe"] == 45.2
+    assert result["MSFT"]["pe"] == 30.1
+    assert result["AAPL"]["pe"] is None
 
 
 # --- _fetch_by_etf --------------------------------------------------
@@ -258,6 +284,7 @@ def mock_holdings_pipeline(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Holdin
             "symbol": "NVDA",
             "name": "NVIDIA Corp",
             "sector": "Technology",
+            "pe": None,
             "total_exposure": 1200.0,
             "exposure_by_etf": {"VOO": 1200.0},
         }

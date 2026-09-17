@@ -6,13 +6,14 @@ replace these functions; the rest of the app (caching, aggregation) does not
 know where the data comes from.
 """
 
+import math
 import time
 from typing import cast
 
 import yfinance as yf
 from yfinance.exceptions import YFDataException
 
-from app.types import AssetClassRaw, EquityHoldingsRaw, FundOperationsRaw, RawHolding
+from app.types import AssetClassRaw, CompanyProfile, EquityHoldingsRaw, FundOperationsRaw, RawHolding
 
 SECTOR_LOOKUP_DELAY_SECONDS = 0.2
 
@@ -69,16 +70,24 @@ def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
     return cast(list[RawHolding], holdings)
 
 
-def fetch_sector(symbol: str) -> str:
-    """Fetch a symbol's sector from yfinance, or "Unknown" if unclassified.
+def fetch_company_profile(symbol: str) -> CompanyProfile:
+    """Fetch a symbol's sector and trailing P/E from yfinance in one call.
 
-    Sleeps `SECTOR_LOOKUP_DELAY_SECONDS` after the call to stay under yfinance
-    rate limits. Exceptions propagate; the caller decides how to handle them.
+    Both come from the same `.info` lookup, so P/E is free once sector is
+    already being fetched per-symbol. Sector defaults to "Unknown" if
+    unclassified; `pe` is `None` when yfinance has no meaningful trailing
+    P/E (missing, non-numeric, or NaN — common for unprofitable companies).
+    Sleeps `SECTOR_LOOKUP_DELAY_SECONDS` after the call to stay under
+    yfinance rate limits. Exceptions propagate; the caller decides how to
+    handle them.
     """
     asset = yf.Ticker(symbol)
-    sector: str = asset.info.get("sector", "Unknown")
+    info = asset.info
+    sector: str = info.get("sector", "Unknown")
+    raw_pe = info.get("trailingPE")
+    pe = float(raw_pe) if isinstance(raw_pe, (int, float)) and not math.isnan(raw_pe) else None
     time.sleep(SECTOR_LOOKUP_DELAY_SECONDS)
-    return sector
+    return {"sector": sector, "pe": pe}
 
 
 def fetch_asset_classes(ticker: str) -> AssetClassRaw:

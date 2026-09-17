@@ -7,6 +7,7 @@ from app.services import market_data_provider as provider
 from app.services.cache import CacheBackend, JsonFileCache
 from app.types import (
     AssetClassRaw,
+    CompanyProfile,
     EquityHoldingsRaw,
     FundOperationsRaw,
     RawHolding,
@@ -19,31 +20,34 @@ CACHE_DIR = Path(os.environ.get("ETF_CACHE_DIR", ".cache"))
 CACHE_TTL_SECONDS = float(os.environ.get("ETF_CACHE_TTL_SECONDS", 3 * 24 * 60 * 60))  # 3 days
 
 _holdings_cache: CacheBackend = JsonFileCache(CACHE_DIR / "etf_holdings.json", CACHE_TTL_SECONDS)
-_sector_cache: CacheBackend = JsonFileCache(CACHE_DIR / "sectors.json", CACHE_TTL_SECONDS)
+_company_profile_cache: CacheBackend = JsonFileCache(CACHE_DIR / "company_profiles.json", CACHE_TTL_SECONDS)
 _asset_classes_cache: CacheBackend = JsonFileCache(CACHE_DIR / "asset_classes.json", CACHE_TTL_SECONDS)
 _equity_holdings_cache: CacheBackend = JsonFileCache(CACHE_DIR / "equity_holdings.json", CACHE_TTL_SECONDS)
 _fund_operations_cache: CacheBackend = JsonFileCache(CACHE_DIR / "fund_operations.json", CACHE_TTL_SECONDS)
 
 
-def get_sector(symbol: str) -> str:
-    """Return a symbol's sector, cached on disk. Falls back to "Unknown" on failure."""
+def get_company_profile(symbol: str) -> CompanyProfile:
+    """Return a symbol's sector and trailing P/E, cached on disk together
+    (same underlying yfinance call). Falls back to `{"sector": "Unknown",
+    "pe": None}` on failure with nothing cached, stale or otherwise.
+    """
     if CACHE_ENABLED:
-        cached = _sector_cache.get(symbol)
+        cached = _company_profile_cache.get(symbol)
         if cached is not None:
-            return cast(str, cached)
+            return cast(CompanyProfile, cached)
 
     try:
-        sector = provider.fetch_sector(symbol)
+        profile = provider.fetch_company_profile(symbol)
     except Exception:
         if CACHE_ENABLED:
-            stale = _sector_cache.get_stale(symbol)
+            stale = _company_profile_cache.get_stale(symbol)
             if stale is not None:
-                return cast(str, stale)
-        return "Unknown"
+                return cast(CompanyProfile, stale)
+        return {"sector": "Unknown", "pe": None}
 
     if CACHE_ENABLED:
-        _sector_cache.set(symbol, sector)
-    return sector
+        _company_profile_cache.set(symbol, profile)
+    return profile
 
 
 def get_etf_holdings(ticker: str) -> list[RawHolding]:

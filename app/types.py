@@ -13,8 +13,19 @@ class RawHolding(TypedDict):
     etf_price: float
 
 
+class CompanyProfile(TypedDict):
+    """Normalized project shape returned by `fetch_company_profile`."""
+
+    sector: str
+    pe: float | None
+    """Trailing P/E, or `None` when yfinance has no meaningful value for the
+    symbol (e.g. an unprofitable company) — a real "not applicable", not a
+    missing value to guess at."""
+
+
 class Holding(RawHolding):
     sector: str
+    pe: float | None
     etf: str
     quantity: float
 
@@ -23,6 +34,7 @@ class ExposureBySymbol(TypedDict):
     symbol: str
     name: str
     sector: str
+    pe: float | None
     total_exposure: float
     exposure_by_etf: dict[str, float]
 

@@ -10,11 +10,13 @@ def make_exposure(
     sector: str,
     total_exposure: float,
     exposure_by_etf: dict[str, float],
+    pe: float | None = None,
 ) -> ExposureBySymbol:
     return {
         "symbol": symbol,
         "name": symbol,
         "sector": sector,
+        "pe": pe,
         "total_exposure": total_exposure,
         "exposure_by_etf": exposure_by_etf,
     }

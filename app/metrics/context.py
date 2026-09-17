@@ -9,10 +9,10 @@ from typing import Callable, Iterable, TypedDict, TypeVar
 from app.services import market_data_provider as provider
 from app.services.market_data import (
     get_asset_classes,
+    get_company_profile,
     get_equity_holdings,
     get_etf_holdings,
     get_fund_operations,
-    get_sector,
 )
 from app.types import (
     AssetClassRaw,
@@ -104,7 +104,7 @@ def _build_holdings(portfolio: list[Position]) -> tuple[list[Holding], list[Excl
     Example holding:
         {"Symbol": "NVDA", "Name": "NVIDIA Corp",
          "holding_percent": 0.075486995, "etf_price": 701.65,
-         "sector": "Technology", "etf": "VOO", "quantity": 10}
+         "sector": "Technology", "pe": 45.2, "etf": "VOO", "quantity": 10}
     """
 
     all_holdings: list[Holding] = []
@@ -119,10 +119,12 @@ def _build_holdings(portfolio: list[Position]) -> tuple[list[Holding], list[Excl
 
             for raw_holding in raw_holdings:
                 symbol = raw_holding.get("Symbol")
+                profile = get_company_profile(symbol)
 
                 holding: Holding = {
                     **raw_holding,
-                    "sector": get_sector(symbol),
+                    "sector": profile["sector"],
+                    "pe": profile["pe"],
                     "etf": ticker,
                     "quantity": quantity,
                 }
@@ -141,7 +143,7 @@ def _weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
 
     Example:
         {"symbol": "NVDA", "name": "NVIDIA Corp", "sector": "Technology",
-         "total_exposure": 815.5456732675,
+         "pe": 45.2, "total_exposure": 815.5456732675,
          "exposure_by_etf": {"VOO": 529.6545004175, "QQQ": 285.89117285}}
     """
 
@@ -161,6 +163,7 @@ def _weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
                 "symbol": symbol,
                 "name": holding["Name"],
                 "sector": holding["sector"],
+                "pe": holding["pe"],
                 "total_exposure": 0,
                 "exposure_by_etf": {}
             }

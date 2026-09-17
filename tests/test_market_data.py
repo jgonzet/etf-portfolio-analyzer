@@ -10,7 +10,7 @@ from app.services import market_data_provider as provider
 from app.services.cache import JsonFileCache
 from app.types import RawHolding
 
-# --- cache orchestration: get_etf_holdings / get_sector ----------------
+# --- cache orchestration: get_etf_holdings / get_company_profile -------
 #
 # These exercise the cache wrapper in market_data.py against a mocked
 # market_data_provider. JsonFileCache itself is covered in tests/test_cache.py.
@@ -35,8 +35,8 @@ def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setattr(
         market_data,
-        "_sector_cache",
-        JsonFileCache(tmp_path / "sectors.json", market_data.CACHE_TTL_SECONDS),
+        "_company_profile_cache",
+        JsonFileCache(tmp_path / "company_profiles.json", market_data.CACHE_TTL_SECONDS),
     )
     monkeypatch.setattr(market_data, "CACHE_ENABLED", True)
     return tmp_path
@@ -129,41 +129,41 @@ def test_cache_disabled_refetches_even_with_a_cache_file(
     assert market_data._holdings_cache.get_stale("VOO") == stale_value
 
 
-def test_get_sector_cache_hit_does_not_refetch(
+def test_get_company_profile_cache_hit_does_not_refetch(
     isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls: list[str] = []
 
-    def fake_fetch(symbol: str) -> str:
+    def fake_fetch(symbol: str) -> dict:
         calls.append(symbol)
-        return "Technology"
+        return {"sector": "Technology", "pe": 45.2}
 
-    monkeypatch.setattr(provider, "fetch_sector", fake_fetch)
+    monkeypatch.setattr(provider, "fetch_company_profile", fake_fetch)
 
-    assert market_data.get_sector("NVDA") == "Technology"
-    assert market_data.get_sector("NVDA") == "Technology"
+    assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
+    assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
     assert calls == ["NVDA"]
 
 
-def test_get_sector_returns_unknown_when_fetch_fails_and_no_stale(
+def test_get_company_profile_returns_unknown_and_none_pe_when_fetch_fails_and_no_stale(
     isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(provider, "fetch_sector", _raise_value_error)
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
 
-    assert market_data.get_sector("NVDA") == "Unknown"
+    assert market_data.get_company_profile("NVDA") == {"sector": "Unknown", "pe": None}
 
 
-def test_get_sector_serves_stale_when_fetch_fails(
+def test_get_company_profile_serves_stale_when_fetch_fails(
     isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
-    monkeypatch.setattr(provider, "fetch_sector", lambda symbol: "Technology")
-    market_data.get_sector("NVDA")
+    monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": 45.2})
+    market_data.get_company_profile("NVDA")
 
     monkeypatch.setattr(
         "app.services.cache.time.time",
         lambda: 1_000.0 + market_data.CACHE_TTL_SECONDS + 1.0,
     )
-    monkeypatch.setattr(provider, "fetch_sector", _raise_value_error)
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
 
-    assert market_data.get_sector("NVDA") == "Technology"
+    assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
