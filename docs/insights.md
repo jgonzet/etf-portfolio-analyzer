@@ -408,10 +408,33 @@ volume.
 (value)? And specifically: is any ETF in the portfolio an outlier in
 valuation style compared to the rest?
 
-**Input** (yfinance's `equity_holdings` per ETF — P/E, P/B, P/S, P/CF already
-come inverted as earnings yield, confirmed against real `trailingPE`;
-`Median Market Cap` and `3 Year Earnings Growth` dropped, came back `<NA>` on
-the ETFs tested):
+**What each ratio means** (same underlying idea in all 4: how many dollars
+you pay per dollar of some real economic measure — higher = more expensive/
+growth-styled, lower = cheaper/value-styled):
+- **P/E** (price / earnings): dollars paid per dollar of company profit.
+- **P/B** (price / book value): dollars paid relative to the company's
+  accounting net worth (assets minus debts).
+- **P/S** (price / sales): dollars paid relative to revenue — useful for
+  companies that aren't profitable yet.
+- **P/CF** (price / cash flow): dollars paid relative to the actual cash
+  the company generates (not accounting profit — real cash).
+
+**Narration scope decided 2026-09-17:** narration focuses on **P/E only** —
+it's the most widely understood of the 4, and repeating the same
+cheap/expensive verdict once per ratio would be redundant, not more
+informative. `pb`, `ps`, and `pcf` — and the ETF-level `spread`/style-outlier
+angle described in the original design below — are **kept exactly as they
+were, untouched, not narrated for now**. Nothing was removed or trimmed:
+extra data that isn't actively narrated yet is preferred over losing it, in
+case this gets extended to the other 3 ratios or to ETF-level style-outlier
+narration later. If/when that happens, it plugs into the same `by_etf` /
+`spread` fields already in the dataset — no re-design needed, just a
+decision to start narrating them too.
+
+**Data** (yfinance's `equity_holdings` per ETF, plus, closed and implemented
+2026-09-17, company-level P/E data from `app/services/market_data_provider.py
+::fetch_company_profile` — the same call already used for `sector`, so P/E
+came at no extra fetch cost):
 
 ```json
 "valuation": {
@@ -425,21 +448,113 @@ the ETFs tested):
     "pb": {"min": {"etf": "VOO", "value": 5.20}, "max": {"etf": "QQQ", "value": 8.61}, "delta": 3.41},
     "ps": {"min": {"etf": "VOO", "value": 3.65}, "max": {"etf": "QQQ", "value": 6.20}, "delta": 2.55},
     "pcf": {"min": {"etf": "VOO", "value": 19.22}, "max": {"etf": "QQQ", "value": 22.94}, "delta": 3.72}
+  },
+  "pe_distribution": {
+    "bins": [
+      {"label": "< 5", "min": null, "max": 5.0, "count": 0},
+      {"label": "5-10", "min": 5.0, "max": 10.0, "count": 3},
+      {"label": "10-15", "min": 10.0, "max": 15.0, "count": 5},
+      {"label": "15-20", "min": 15.0, "max": 20.0, "count": 6},
+      {"label": "20-25", "min": 20.0, "max": 25.0, "count": 4},
+      {"label": "25-30", "min": 25.0, "max": 30.0, "count": 2},
+      {"label": "30-35", "min": 30.0, "max": 35.0, "count": 1},
+      {"label": "35-40", "min": 35.0, "max": 40.0, "count": 0},
+      {"label": "40-45", "min": 40.0, "max": 45.0, "count": 0},
+      {"label": "45-50", "min": 45.0, "max": 50.0, "count": 0},
+      {"label": "50+", "min": 50.0, "max": null, "count": 1}
+    ],
+    "median_pe": 18.4,
+    "companies_with_pe": 22,
+    "companies_without_pe": 4
+  },
+  "pe_extremes": {
+    "cheapest": [
+      {"symbol": "XOM", "sector": "Energy", "pe": 8.1, "total_exposure": 120.0, "pct_of_portfolio": 3.5}
+    ],
+    "most_expensive": [
+      {"symbol": "NVDA", "sector": "Technology", "pe": 62.3, "total_exposure": 730.0, "pct_of_portfolio": 21.4}
+    ]
   }
 }
 ```
 
-**Consumers:** `portfolio_weighted` → KPI (summary). `by_etf` + `spread` →
-Narration.
+`pe_distribution.bins` are fixed-width (5 points each, `PE_BIN_WIDTH` in
+`app/metrics/valuation.py`), half-open (`min` inclusive, `max` exclusive),
+up to `PE_BIN_MAX` (50), then one open `"50+"` bucket for outliers — so a
+couple of very expensive companies don't force a long tail of near-empty
+bins. `median_pe` is computed at **company level** (median of every
+company's own P/E), which is a different base than `portfolio_weighted.pe`
+(computed at **ETF level**, yfinance's own fund-wide average, dollar-weighted
+across ETFs) — a gap between the two is expected, not a bug: median resists
+being pulled by a few very expensive companies the way an average does,
+which is itself informative (a wide gap = a handful of expensive companies
+skewing the picture, the rest more modest). `pe_extremes` lists up to 5
+companies each way (`PE_TOP_N`), sorted by `pe` (cheapest ascending, most
+expensive descending), each carrying `total_exposure`/`pct_of_portfolio` so
+narration can distinguish "expensive and a big position" from "expensive but
+tiny." Companies with no meaningful trailing P/E (`pe: null` upstream —
+common for unprofitable companies) are excluded from bins, median, and
+extremes entirely; counted separately in `companies_without_pe`.
 
-**Tentative narration direction:** communicate the portfolio's overall bias
-(expensive growth vs. cheap value) using `portfolio_weighted`; identify which
-ETF pushes that average by combining `pe`/`pb`/`ps`/`pcf` with `usd_exposure`
-in `by_etf`; use `spread.delta` (already computed, no subtraction left to the
-LLM) to detect whether there's a style-outlier ETF versus the rest, named
-explicitly via `min`/`max.etf` — not just a bare number. Also flag if the
-portfolio has low style diversity (all ETFs with similar, high valuation =
-a 100% bet on one style the user may not realize they're making).
+**Consumers:** `portfolio_weighted` → KPI (summary, all 4 ratios, unchanged).
+`pe_distribution` → Chart (bar chart of the bins) **and** narration headline
+material. `pe_extremes` → Narration. `by_etf` + `spread` → available data,
+not currently narrated (see narration scope above).
+
+**Narration direction (closed 2026-09-17, P/E only):**
+1. State the portfolio's overall P/E positioning using `median_pe` (and,
+   if there's a notable gap, mention `portfolio_weighted.pe` too as the
+   ETF-level reference — the gap itself is worth a sentence when large).
+2. Point to the specific companies driving that picture using
+   `pe_extremes` — the LLM reads the already-sorted, already-labeled lists,
+   it doesn't rank or compute anything.
+3. `pe_distribution.bins` back the chart, not prose — narration shouldn't
+   read out bin-by-bin counts, that's what the bar chart is for.
+
+**Visualization direction (closed 2026-09-17):** a bar chart from
+`pe_distribution.bins` (label + count per bar) — the readable alternative to
+a boxplot that was considered and rejected (boxplots need the viewer to
+already understand quartiles/whiskers, not assumed here). `pe_extremes`
+backs a simple "most expensive / cheapest" table, no chart needed for that
+part.
+
+**Tentative narration prompt (draft, starting point for Fase 2 — not
+implemented, `llm.py` untouched):**
+
+```
+Sos un analista financiero. A continuación tenés el perfil de valuación del
+portfolio del usuario, a nivel empresa (P/E = cuántos dólares paga por cada
+dólar de ganancia de la empresa — más alto es más caro/estilo crecimiento,
+más bajo es más barato/estilo valor).
+
+P/E mediana del portafolio (a nivel empresa): {median_pe}.
+P/E promedio ponderado (a nivel ETF, dato de referencia): {portfolio_weighted.pe}.
+
+Empresas más caras (ya ordenadas, con cuánto pesan en el portafolio):
+{pe_extremes.most_expensive: symbol, pe, pct_of_portfolio}
+
+Empresas más baratas (ya ordenadas, con cuánto pesan en el portafolio):
+{pe_extremes.cheapest: symbol, pe, pct_of_portfolio}
+
+Criterio de análisis:
+- median_pe y los extremos ya están calculados y ordenados — no vuelvas a
+  calcular ni cuestionar esos números.
+- {companies_without_pe} empresas no tienen P/E válido (comunes en empresas
+  no rentables) y ya están excluidas de todo lo anterior — no las menciones
+  como un dato faltante, es esperable.
+- Si median_pe y portfolio_weighted.pe difieren bastante, mencionalo: indica
+  que unas pocas empresas caras están empujando el promedio hacia arriba,
+  mientras la mediana refleja mejor a la mayoría.
+
+Tu respuesta (3-5 oraciones, en español, directa):
+1. Decí si el portafolio en general paga caro (crecimiento) o barato (valor)
+   por sus empresas, usando la mediana como referencia principal.
+2. Nombrá 1-2 empresas puntuales que expliquen ese resultado (de
+   pe_extremes), priorizando las que además pesan bastante del portafolio
+   (`pct_of_portfolio` alto), no solo las más extremas en P/E.
+3. No entres en pb/ps/pcf ni en el detalle por ETF — quedan fuera del
+   alcance de esta narración por ahora.
+```
 
 ---
 

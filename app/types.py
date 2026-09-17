@@ -229,10 +229,45 @@ class ValuationSpreadMetric(TypedDict):
     delta: float
 
 
+class PECompanyEntry(TypedDict):
+    symbol: str
+    sector: str
+    pe: float
+    total_exposure: float
+    pct_of_portfolio: float
+
+
+class PEDistributionBin(TypedDict):
+    label: str
+    min: float | None
+    max: float | None
+    count: int
+
+
+class PEDistribution(TypedDict):
+    """Company-level P/E distribution — separate from `portfolio_weighted.pe`,
+    which is computed at ETF level (yfinance's own fund-level average).
+    `median_pe` and the bins are computed here from individual companies, so
+    a gap between this and `portfolio_weighted.pe` is expected, not a bug.
+    """
+
+    bins: list[PEDistributionBin]
+    median_pe: float | None
+    companies_with_pe: int
+    companies_without_pe: int
+
+
+class PEExtremes(TypedDict):
+    most_expensive: list[PECompanyEntry]
+    cheapest: list[PECompanyEntry]
+
+
 class ValuationResult(TypedDict):
     by_etf: list[ValuationByETF]
     portfolio_weighted: ValuationWeighted
     spread: dict[str, ValuationSpreadMetric]
+    pe_distribution: PEDistribution
+    pe_extremes: PEExtremes
 
 
 # --- expense ratio (supporting data, not narrated) --------------------------
