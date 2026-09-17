@@ -298,8 +298,11 @@ weighted by `usd_exposure`) — closed and implemented 2026-09-17
 }
 ```
 
-yfinance's `convertible`/`other` are left out as marginal, unless a future
-case shows otherwise. The `bond_ranking`/`cash_ranking`/`preferred_ranking`
+yfinance's `convertible` (convertible bonds — hybrid debt that can convert
+into stock) and `other` (yfinance's uncategorized catch-all) are left out as
+marginal, unless a future case shows otherwise — see `app/services/
+market_data_provider.py::fetch_asset_classes`. The `bond_ranking`/
+`cash_ranking`/`preferred_ranking`
 fields from the original design (bare, unordered-value ETF lists) were
 dropped — `*_breakdown` supersedes them with the same ordering plus the
 dollar amount and % already attached, so nothing reads the old rankings
@@ -366,6 +369,29 @@ Tu respuesta (2-4 oraciones, en español, directa):
    el usuario pregunte específicamente por una categoría — esa parte del
    dato existe para responder ese follow-up, no para el resumen inicial.
 ```
+
+**Visualization direction (closed 2026-09-17)** — two charts, both reusing
+data that already exists, no new fields needed:
+1. **Portfolio pie/donut chart**: the 4 categories from `portfolio` as-is
+   (`stock_pct`, `bond_pct`, `cash_pct`, `preferred_pct`) — the same number
+   the narration headline states out loud, just visual.
+2. **Stacked bar per ETF**: one bar per ETF, split into its 4 `*_pct`
+   fields from `by_etf`. **Shows every ETF, no filtering** — deliberately
+   not hiding "boring" near-100%-stock ETFs, since a flat stock bar is
+   itself useful confirmation that an ETF has no hidden bond/cash content.
+   Filtering by "significant" bond/cash content was considered and rejected
+   for now: it would reintroduce the kind of hard threshold this insight
+   specifically decided not to need (see narration direction above) — can
+   be revisited later if the chart turns out too busy in practice.
+
+**Rendering note (no data change, just a heads-up for the frontend
+session):** `stock_pct + bond_pct + cash_pct + preferred_pct` doesn't
+always add up to exactly 100 — yfinance's `convertible`/`other` categories
+are dropped (see below), so a couple of percentage points can go
+unaccounted for. If the frontend wants to flag that gap (e.g. a small
+"X% unclassified" badge on the pie chart), it's a plain subtraction from
+numbers already on hand (`100 - (stock_pct + bond_pct + cash_pct +
+preferred_pct)`) — no new backend field required for that either.
 
 **Open pending item:** validate against more real portfolios before trusting
 the stability of these yfinance fields for country/region ETFs — one tested
