@@ -1,5 +1,9 @@
 """Whether the portfolio pays a premium (growth) or trades cheap relative to
-underlying earnings (value), and whether any ETF is a style outlier.
+underlying earnings (value) — primarily via each company's own P/E
+(distribution + cheapest/most expensive). `by_etf`/`portfolio_weighted`/
+`spread` (all 4 ratios, ETF-level) are also computed and kept available,
+including the ETF-style-outlier angle, but aren't narrated in this pass —
+see docs/insights.md.
 """
 
 from statistics import median

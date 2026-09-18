@@ -20,12 +20,14 @@ sum that Python can already resolve is delegated to the LLM.
 - **KPI** → number/table shown directly on the dashboard, no LLM involved.
 - **Chart** → feeds a specific frontend visualization.
 
-**Note on "narration direction" sections below:** these are working
-hypotheses, not closed decisions. They get finalized insight-by-insight when
-we actually write the prompts — at that point other factors we haven't
-considered yet (e.g. liquidity, tax implications) may change the framing.
-Treat them as a starting point for that conversation, not a spec to implement
-as-is.
+**Note on "narration direction" sections below:** for insights 1 and 2
+(sector exposure, overlap) these are still working hypotheses, not closed
+decisions — treat them as a starting point, not a spec to implement as-is.
+Insights 3-5 (concentration, asset class, valuation) were closed
+2026-09-17: their "Narration direction"/"Visualization direction" sections
+and draft prompts reflect an actual decision made in conversation with the
+user, not a hypothesis — still not implemented in `llm.py` (that's Fase 2),
+but the design itself isn't open for silent revision.
 
 ---
 
@@ -603,10 +605,6 @@ valid comparison point.
 
 ## General pending items (do not block closing the 5 insights)
 
-- Distinguish, in the dataset, ETFs excluded from analysis due to
-  `not_found` (invalid ticker, e.g. the real SPYM case) vs. `fetch_error`
-  (timeout/network) — today `get_all_holdings` silently drops them with no
-  trace.
 - Concentration distribution histogram (see insight 3) — data-only for now,
   visualization shape deferred.
 - Short FAQ/wiki as supporting material, for educational content that
