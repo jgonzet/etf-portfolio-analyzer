@@ -72,16 +72,29 @@ class SharedHolding(TypedDict):
     sector: str
     total_exposure: float
     exposure_by_etf: dict[str, float]
+    exposure_pct_by_etf: dict[str, float]
+    """Same keys as `exposure_by_etf`, values as % of this holding's own
+    `total_exposure` (not the portfolio total) — how this one company's
+    stake splits dollar-wise across the ETFs that hold it."""
 
 
 class OverlapByETF(TypedDict):
     etf: str
     retained_if_removed_pct: float
     retained_if_removed_usd: float
+    above_portfolio_average: bool
+    """Whether this ETF's `retained_if_removed_pct` is strictly above
+    `overlap.overall_overlap_pct` — the portfolio-wide baseline, not a
+    fixed cutoff."""
 
 
 class OverlapResult(TypedDict):
     shared_holdings: list[SharedHolding]
+    overall_overlap_pct: float
+    """% of the portfolio's total USD that sits in companies held by 2+
+    ETFs at once (`shared_holdings`' combined `total_exposure` over
+    `total_usd_exposure`) — the portfolio-wide headline number, distinct
+    from any single ETF's `retained_if_removed_pct`."""
 
 
 # --- concentration ----------------------------------------------------------

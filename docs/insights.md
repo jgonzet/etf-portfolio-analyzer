@@ -66,44 +66,123 @@ diversification direction without recommending specific tickers/ETFs.
 essentially the same underlying companies? And actionably: if I sell one ETF,
 how much of that exposure do I still have covered by the others?
 
-**Input — shared holdings** (holding level, internal input + expandable
-panel only; filters `ExposureBySymbol` where `len(exposure_by_etf) >= 2`):
+**Data — shared holdings** (holding level; filters `ExposureBySymbol` where
+`len(exposure_by_etf) >= 2`) — closed and implemented 2026-09-18
+(`app/metrics/overlap.py`):
 
 ```json
 "overlap": {
   "shared_holdings": [
     {"symbol": "NVDA", "sector": "Technology", "total_exposure": 730,
-     "exposure_by_etf": {"VOO": 300, "QQQ": 280, "SPYM": 150}},
+     "exposure_by_etf": {"VOO": 300, "QQQ": 280, "SPYM": 150},
+     "exposure_pct_by_etf": {"VOO": 41.1, "QQQ": 38.36, "SPYM": 20.55}},
     {"symbol": "MSFT", "sector": "Technology", "total_exposure": 480,
-     "exposure_by_etf": {"VOO": 250, "QQQ": 230}}
-  ]
+     "exposure_by_etf": {"VOO": 250, "QQQ": 230},
+     "exposure_pct_by_etf": {"VOO": 52.08, "QQQ": 47.92}}
+  ],
+  "overall_overlap_pct": 52.61
 }
 ```
 
-**Input — coverage by ETF** (ETF level, the part that actually gets
-narrated; sorted by highest retained coverage first):
+`exposure_pct_by_etf` is `exposure_by_etf` re-expressed as % of *that one
+holding's own* total (not the portfolio) — how a single company's stake
+splits dollar-wise across the ETFs that hold it. `overall_overlap_pct` is
+the portfolio-wide headline: % of the portfolio's total USD sitting in
+companies held by 2+ ETFs at once (`shared_holdings`' combined
+`total_exposure` over `total_usd_exposure`) — deliberately simpler than
+averaging `overlap_by_etf`'s per-ETF numbers (whose "if this ETF were sold"
+framing doesn't add up cleanly across ETFs); this is the number that moves
+sensibly as the user adds/removes ETFs while shaping a portfolio.
+
+**Data — coverage by ETF** (ETF level, sorted by highest retained coverage
+first):
 
 ```json
 "overlap_by_etf": [
-  {"etf": "VOO", "retained_if_removed_pct": 54.5, "retained_if_removed_usd": 545},
-  {"etf": "SPYM", "retained_if_removed_pct": 50.0, "retained_if_removed_usd": 300},
-  {"etf": "QQQ", "retained_if_removed_pct": 41.7, "retained_if_removed_usd": 417}
+  {"etf": "VOO", "retained_if_removed_pct": 54.5, "retained_if_removed_usd": 545, "above_portfolio_average": true},
+  {"etf": "SPYM", "retained_if_removed_pct": 50.0, "retained_if_removed_usd": 300, "above_portfolio_average": false},
+  {"etf": "QQQ", "retained_if_removed_pct": 41.7, "retained_if_removed_usd": 417, "above_portfolio_average": false}
 ]
 ```
 
-**Consumers:** `shared_holdings` → expandable panel only (the user can
-explore which specific holdings drive the overlap; **the LLM does not see
-this field** — it never reaches the prompt). `overlap_by_etf` → Narration
-(the only overlap data that reaches the LLM).
+`above_portfolio_average` replaces relying on "the top of the sorted list is
+worth mentioning" with an explicit, computed flag: `retained_if_removed_pct`
+strictly greater than `overlap.overall_overlap_pct` (the portfolio-wide
+baseline above, not a fixed cutoff) — can flag more than one ETF, not just
+the single highest.
 
-**Tentative narration direction:** the top of `overlap_by_etf` is a candidate
-worth calling out for lowest net coverage loss if sold — but this is a
-starting hypothesis, not a rule to state as fact. Other factors (liquidity,
-tax cost, etc.) aren't modeled yet and may change which ETF is actually the
-"best" to drop; this gets refined when the prompt is written for this
-insight specifically. When `expense_ratio` (see below) shows a meaningful
-cost gap between a highly-overlapping pair, cost may be worth mentioning as
-an additional tiebreaker.
+**Consumers:** `shared_holdings` → expandable panel (manual exploration,
+**not narrated** — never reaches the LLM prompt) **and** Chart
+(`exposure_pct_by_etf` backs a per-holding pie/donut, see below).
+`overlap.overall_overlap_pct` → Narration headline **and** KPI. `overlap_by_etf`
+→ Narration **and** Chart (bar per ETF, reusing the same sorted data, no new
+fields needed for that).
+
+**Considered and rejected during design:** pairwise ETF-vs-ETF comparison
+(and any portfolio-wide score built by aggregating pairwise numbers) — both
+miss the case where an ETF has heavy overlap distributed thinly across many
+other ETFs (e.g. 80% covered overall, but no single other ETF individually
+covers even 10% of it). `retained_if_removed_pct` already avoids this trap
+by design: it sums coverage from *all other ETFs combined* per holding, not
+per pair, so it stays correct — this is exactly why it's the metric kept,
+not replaced.
+
+**Narration direction (closed 2026-09-18):**
+1. State `overlap.overall_overlap_pct` as the headline fact — how much of
+   the portfolio sits in companies held by more than one ETF.
+2. Name the ETF(s) with `above_portfolio_average: true` as the ones driving
+   that number — the LLM reads the flag, it doesn't compare percentages
+   itself. If several are flagged, prioritize the one with the highest
+   `retained_if_removed_pct`.
+3. `shared_holdings`/`exposure_pct_by_etf` back the per-holding chart, not
+   prose — same rule as `pe_distribution.bins` in valuation: that's what the
+   chart is for, narration doesn't read out holding-by-holding splits.
+4. When `expense_ratio` (see below) shows a meaningful cost gap between a
+   highly-overlapping pair, cost may be worth mentioning as an additional
+   tiebreaker — still a hypothesis, not re-evaluated in this pass.
+
+**Visualization direction (closed 2026-09-18):**
+1. **Bar chart, one bar per ETF** from `overlap_by_etf` (already existed as
+   data, just newly recognized as chart-worthy) — `retained_if_removed_pct`
+   per ETF, same sort order.
+2. **Pie/donut per shared holding** from `exposure_pct_by_etf` — for a
+   holding like NVDA, shows how its dollar exposure splits across the ETFs
+   that hold it. Motivation: not all overlap is unwanted — a user might be
+   fine (even happy) seeing a company like NVDA split across ETFs, as a
+   proxy for wanting more direct exposure to it. The chart lets the user
+   judge for themselves rather than the system judging for them.
+
+**Tentative narration prompt (draft, starting point for Fase 2 — not
+implemented, `llm.py` untouched):**
+
+```
+Sos un analista financiero. A continuación tenés cuánta superposición hay
+entre los ETFs del portfolio del usuario — empresas que aparecen en más de
+uno de sus ETFs a la vez.
+
+Superposición general del portafolio: {overall_overlap_pct}% de la plata
+total está en empresas que tenés repetidas en 2 o más ETFs.
+
+ETFs con superposición por encima del promedio del portafolio (ya
+identificados, ordenados de mayor a menor):
+{overlap_by_etf filtrado a above_portfolio_average=true: etf, retained_if_removed_pct}
+
+Criterio de análisis:
+- overall_overlap_pct y qué ETFs están por encima del promedio ya están
+  calculados — no vuelvas a compararlos ni a decidir el umbral.
+- retained_if_removed_pct significa "si vendieras este ETF, qué % de esa
+  plata seguirías teniendo cubierta por tus otros ETFs" — no asumas que
+  "alta superposición" es necesariamente malo, puede ser una decisión
+  consciente del usuario (ej: querer más exposición a ciertas empresas).
+- No hagas comparaciones ETF contra ETF de a pares — el dato ya está resuelto
+  a nivel portafolio.
+
+Tu respuesta (2-4 oraciones, en español, directa):
+1. Decí el nivel general de superposición del portafolio.
+2. Si hay ETFs marcados por encima del promedio, nombralos — sin asumir que
+   hay que vender ninguno, solo señalando el dato.
+3. No sugieras qué ETF específico vender ni qué comprar en su lugar.
+```
 
 **Scalability note:** the calculation is per holding shared across N ETFs at
 once (not built from hand-paired combinations), so a holding present in 3+

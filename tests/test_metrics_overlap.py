@@ -169,3 +169,72 @@ def test_compute_rounds_shared_holdings_and_overlap_by_etf_to_two_decimals() -> 
     for entry in result["overlap_by_etf"]:
         assert entry["retained_if_removed_usd"] == round(entry["retained_if_removed_usd"], 2)
         assert entry["retained_if_removed_pct"] == round(entry["retained_if_removed_pct"], 2)
+
+
+# --- exposure_pct_by_etf ------------------------------------------------
+
+
+def test_compute_exposure_pct_by_etf_is_share_of_the_holding_not_the_portfolio() -> None:
+    weighted = [make_exposure("NVDA", "Technology", 800.0, {"VOO": 600.0, "QQQ": 200.0})]
+    ctx = make_context(weighted, {"VOO": 6000.0, "QQQ": 2000.0})
+
+    result = compute(ctx)
+
+    shared = result["overlap"]["shared_holdings"][0]
+    assert shared["exposure_pct_by_etf"] == {"VOO": 75.0, "QQQ": 25.0}
+
+
+# --- overall_overlap_pct -------------------------------------------------
+
+
+def test_compute_overall_overlap_pct_is_share_of_portfolio_in_shared_holdings() -> None:
+    weighted = [
+        make_exposure("NVDA", "Technology", 300.0, {"VOO": 200.0, "QQQ": 100.0}),  # shared
+        make_exposure("MSFT", "Technology", 700.0, {"VOO": 700.0}),  # not shared
+    ]
+    ctx = make_context(weighted, {"VOO": 900.0, "QQQ": 100.0})
+
+    result = compute(ctx)
+
+    # Shared total (NVDA) = 300, portfolio total = 1000 -> 30%.
+    assert result["overlap"]["overall_overlap_pct"] == pytest.approx(30.0)
+
+
+def test_compute_overall_overlap_pct_is_zero_with_no_overlap() -> None:
+    weighted = [make_exposure("NVDA", "Technology", 400.0, {"VOO": 400.0})]
+    ctx = make_context(weighted, {"VOO": 400.0})
+
+    result = compute(ctx)
+
+    assert result["overlap"]["overall_overlap_pct"] == 0.0
+
+
+# --- above_portfolio_average ---------------------------------------------
+
+
+def test_compute_above_portfolio_average_flags_etfs_over_the_overall_baseline() -> None:
+    weighted = [
+        make_exposure("NVDA", "Technology", 400.0, {"VOO": 200.0, "QQQ": 200.0}),
+        make_exposure("MSFT", "Technology", 1000.0, {"SPY": 1000.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 200.0, "QQQ": 200.0, "SPY": 1000.0})
+
+    result = compute(ctx)
+    by_etf = {e["etf"]: e for e in result["overlap_by_etf"]}
+
+    # VOO/QQQ are fully retained (100%) if removed, well above the portfolio
+    # average; SPY has zero overlap (MSFT isn't shared with anyone).
+    assert by_etf["VOO"]["above_portfolio_average"] is True
+    assert by_etf["QQQ"]["above_portfolio_average"] is True
+    assert by_etf["SPY"]["above_portfolio_average"] is False
+
+
+def test_compute_above_portfolio_average_is_false_when_exactly_at_the_baseline() -> None:
+    # A single ETF: its retained_if_removed_pct and overall_overlap_pct are
+    # both necessarily 0 (nothing to be "above" of).
+    weighted = [make_exposure("NVDA", "Technology", 100.0, {"VOO": 100.0})]
+    ctx = make_context(weighted, {"VOO": 100.0})
+
+    result = compute(ctx)
+
+    assert result["overlap_by_etf"][0]["above_portfolio_average"] is False
