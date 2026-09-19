@@ -56,6 +56,16 @@ def test_compute_aggregates_symbols_in_same_sector(
     assert tech["exposure_by_etf"] == pytest.approx({"VOO": 550.0, "QQQ": 200.0})
 
 
+def test_compute_exposure_pct_by_etf_is_share_of_the_sector_not_the_portfolio(
+    weighted_two_sectors: list[ExposureBySymbol],
+) -> None:
+    ctx = make_context(weighted_two_sectors)
+    result = {s["sector"]: s for s in compute(ctx)["sectors"]}
+
+    # Technology: VOO=550 (400+150), QQQ=200, sector total=750.
+    assert result["Technology"]["exposure_pct_by_etf"] == pytest.approx({"VOO": 73.33, "QQQ": 26.67}, abs=0.01)
+
+
 def test_compute_percent_adds_up_to_100(
     weighted_two_sectors: list[ExposureBySymbol],
 ) -> None:
@@ -65,36 +75,121 @@ def test_compute_percent_adds_up_to_100(
     assert sum(s["percent"] for s in result) == pytest.approx(100.0)
 
 
-# --- is_concentrated -----------------------------------------------------
+# --- concentration_level --------------------------------------------------
+#
+# Fair share is computed over the sectors actually PRESENT (not the 11 known
+# ones): total_exposure / number of distinct sectors in this portfolio.
 
 
-def test_compute_flags_sector_above_threshold_as_concentrated(
-    weighted_two_sectors: list[ExposureBySymbol],
-) -> None:
-    ctx = make_context(weighted_two_sectors)
-    result = {s["sector"]: s for s in compute(ctx)["sectors"]}
-
-    assert result["Technology"]["percent"] == pytest.approx(75.0)
-    assert result["Technology"]["is_concentrated"] is True
-    assert result["Financial Services"]["percent"] == pytest.approx(25.0)
-    assert result["Financial Services"]["is_concentrated"] is False
-
-
-def test_compute_sector_exactly_at_threshold_is_not_concentrated() -> None:
+def test_compute_concentration_level_high_at_2x_fair_share() -> None:
+    # 3 sectors present, total 300 -> fair share 100. Technology=200 is 2x that.
     weighted = [
-        make_exposure("NVDA", "Technology", 35.0, {"VOO": 35.0}),
-        make_exposure("JPM", "Financial Services", 65.0, {"SPY": 65.0}),
+        make_exposure("NVDA", "Technology", 200.0, {"VOO": 200.0}),
+        make_exposure("JPM", "Financial Services", 50.0, {"SPY": 50.0}),
+        make_exposure("XOM", "Energy", 50.0, {"SPY": 50.0}),
     ]
     ctx = make_context(weighted)
     result = {s["sector"]: s for s in compute(ctx)["sectors"]}
 
-    assert result["Technology"]["percent"] == pytest.approx(35.0)
-    assert result["Technology"]["is_concentrated"] is False
+    assert result["Technology"]["concentration_level"] == "high"
 
 
-def test_compute_is_concentrated_false_when_total_exposure_is_zero() -> None:
+def test_compute_concentration_level_moderate_at_1_5x_fair_share() -> None:
+    # 3 sectors present, total 300 -> fair share 100. Technology=150 is 1.5x that.
+    weighted = [
+        make_exposure("NVDA", "Technology", 150.0, {"VOO": 150.0}),
+        make_exposure("JPM", "Financial Services", 75.0, {"SPY": 75.0}),
+        make_exposure("XOM", "Energy", 75.0, {"SPY": 75.0}),
+    ]
+    ctx = make_context(weighted)
+    result = {s["sector"]: s for s in compute(ctx)["sectors"]}
+
+    assert result["Technology"]["concentration_level"] == "moderate"
+
+
+def test_compute_concentration_level_normal_when_evenly_split() -> None:
+    weighted = [
+        make_exposure("NVDA", "Technology", 100.0, {"VOO": 100.0}),
+        make_exposure("JPM", "Financial Services", 100.0, {"SPY": 100.0}),
+        make_exposure("XOM", "Energy", 100.0, {"SPY": 100.0}),
+    ]
+    ctx = make_context(weighted)
+    result = compute(ctx)["sectors"]
+
+    assert all(s["concentration_level"] == "normal" for s in result)
+
+
+def test_compute_concentration_level_normal_when_only_one_sector() -> None:
+    # N=1: fair share == the sector's own exposure, ratio is always 1.
+    weighted = [make_exposure("NVDA", "Technology", 999.0, {"VOO": 999.0})]
+    ctx = make_context(weighted)
+    result = compute(ctx)["sectors"]
+
+    assert result[0]["concentration_level"] == "normal"
+
+
+def test_compute_concentration_level_normal_when_total_exposure_is_zero() -> None:
     weighted = [make_exposure("NVDA", "Technology", 0.0, {})]
     ctx = make_context(weighted)
     result = compute(ctx)["sectors"]
 
-    assert result[0]["is_concentrated"] is False
+    assert result[0]["concentration_level"] == "normal"
+
+
+# --- sorted by percent descending -----------------------------------------
+
+
+def test_compute_sectors_are_sorted_by_percent_descending() -> None:
+    weighted = [
+        make_exposure("JPM", "Financial Services", 100.0, {"SPY": 100.0}),
+        make_exposure("XOM", "Energy", 500.0, {"SPY": 500.0}),
+        make_exposure("NVDA", "Technology", 300.0, {"VOO": 300.0}),
+    ]
+    ctx = make_context(weighted)
+    result = compute(ctx)["sectors"]
+
+    assert [s["sector"] for s in result] == ["Energy", "Technology", "Financial Services"]
+
+
+# --- missing_sectors -------------------------------------------------------
+
+
+def test_compute_missing_sectors_lists_the_known_sectors_with_zero_exposure(
+    weighted_two_sectors: list[ExposureBySymbol],
+) -> None:
+    # weighted_two_sectors only has Technology and Financial Services.
+    ctx = make_context(weighted_two_sectors)
+    result = compute(ctx)
+
+    present = {s["sector"] for s in result["sectors"]}
+    assert present == {"Technology", "Financial Services"}
+    assert "Technology" not in result["missing_sectors"]
+    assert "Financial Services" not in result["missing_sectors"]
+    assert "Healthcare" in result["missing_sectors"]
+    assert "Real Estate" in result["missing_sectors"]
+    assert len(result["missing_sectors"]) == 9  # 11 known - 2 present
+
+
+def test_compute_missing_sectors_is_empty_when_all_11_are_present() -> None:
+    from app.metrics.sector_exposure import KNOWN_SECTORS
+
+    weighted = [
+        make_exposure(f"SYM{i}", sector, 100.0, {"VOO": 100.0})
+        for i, sector in enumerate(KNOWN_SECTORS)
+    ]
+    ctx = make_context(weighted)
+    result = compute(ctx)
+
+    assert result["missing_sectors"] == []
+
+
+def test_compute_unknown_sector_does_not_count_as_a_known_sector_present() -> None:
+    # A symbol yfinance couldn't classify (sector="Unknown") shouldn't make
+    # "Unknown" disappear from missing_sectors — it isn't one of the 11 to
+    # begin with, so it has no effect on the coverage check either way.
+    weighted = [make_exposure("XYZ", "Unknown", 100.0, {"VOO": 100.0})]
+    ctx = make_context(weighted)
+    result = compute(ctx)
+
+    assert "Unknown" not in result["missing_sectors"]
+    assert len(result["missing_sectors"]) == 11

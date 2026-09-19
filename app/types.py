@@ -1,5 +1,13 @@
 from typing import Literal, NotRequired, TypedDict
 
+OverweightLevel = Literal["normal", "moderate", "high"]
+"""How far something's real USD exposure sits above its "fair share" (total
+USD of its comparison universe / number of distinct items in it) — under a
+moderate multiplier is "normal", between moderate and high is "moderate",
+at or above the high multiplier is "high". The exact multipliers are
+insight-specific (see e.g. `app/metrics/concentration.py`,
+`app/metrics/sector_exposure.py`), not fixed by this shared type."""
+
 
 class Position(TypedDict):
     ticker: str
@@ -50,7 +58,11 @@ class SectorExposure(TypedDict):
     total_exposure: float
     percent: float
     exposure_by_etf: dict[str, float]
-    is_concentrated: bool
+    exposure_pct_by_etf: dict[str, float]
+    """Same keys as `exposure_by_etf`, values as % of this sector's own
+    `total_exposure` (not the portfolio total) — which ETFs drive this
+    sector's weight, and by how much, without the LLM dividing anything."""
+    concentration_level: OverweightLevel
 
 
 class LLMAnalysis(TypedDict):
@@ -98,12 +110,6 @@ class OverlapResult(TypedDict):
 
 
 # --- concentration ----------------------------------------------------------
-
-
-OverweightLevel = Literal["normal", "moderate", "high"]
-"""How far a holding's real USD exposure sits above its "fair share" (total
-USD of its comparison universe / number of distinct holdings in it): under
-2x fair share is "normal", 2x-3x is "moderate", 3x or more is "high"."""
 
 
 class ConcentrationHolding(TypedDict):
@@ -311,6 +317,7 @@ class MetricStatus(TypedDict):
 
 class AnalyzeResponse(TypedDict):
     sectors: list[SectorExposure]
+    missing_sectors: NotRequired[list[str]]
     overlap: NotRequired[OverlapResult]
     overlap_by_etf: NotRequired[list[OverlapByETF]]
     concentration: NotRequired[ConcentrationResult]

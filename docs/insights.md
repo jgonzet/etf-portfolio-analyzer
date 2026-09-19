@@ -20,43 +20,151 @@ sum that Python can already resolve is delegated to the LLM.
 - **KPI** → number/table shown directly on the dashboard, no LLM involved.
 - **Chart** → feeds a specific frontend visualization.
 
-**Note on "narration direction" sections below:** for insights 1 and 2
-(sector exposure, overlap) these are still working hypotheses, not closed
-decisions — treat them as a starting point, not a spec to implement as-is.
-Insights 3-5 (concentration, asset class, valuation) were closed
-2026-09-17: their "Narration direction"/"Visualization direction" sections
-and draft prompts reflect an actual decision made in conversation with the
-user, not a hypothesis — still not implemented in `llm.py` (that's Fase 2),
-but the design itself isn't open for silent revision.
+**Note on "narration direction" sections below:** all 5 insights are closed
+as of 2026-09-18 (overlap and sector exposure closed that date; concentration,
+asset class, and valuation on 2026-09-17). Their "Narration direction"/
+"Visualization direction" sections and draft prompts reflect an actual
+decision made in conversation with the user, not a hypothesis — still not
+implemented in `llm.py` for the 4 new insights (that's Fase 2; sectors'
+prompt is the one exception already wired into `llm.py` today). The design
+itself isn't open for silent revision — a real change needs a new
+conversation, not just an edit here.
 
 ---
 
 ## 1. Sector exposure
 
-*(Pre-existing insight, before this session — documented here for
-completeness.)*
+*(This is the project's original insight, predating `app/metrics/` — it
+went through an architectural realignment in an earlier session (moved from
+`services/market_data.py::group_by_sector` into `app/metrics/
+sector_exposure.py`, `is_concentrated` added) and a full rebuild in this one
+to reach real parity with the other 4 insights, not just structural parity.
+Closed 2026-09-18.)*
 
 **Question it answers:** which industry sectors is the portfolio's money in,
-summed across all ETFs?
+summed across all ETFs — **and, just as important, which sectors does it
+have zero exposure to at all?** The second half didn't exist before this
+session: a portfolio can look fine by only looking at what it holds, while
+silently ignoring entire sectors (e.g. zero Healthcare, zero Real Estate)
+that a coverage-only view of the held sectors would never surface.
 
-**Input** (`group_by_sector`, already implemented):
+**Data** (closed and implemented 2026-09-18, `app/metrics/sector_exposure.py`):
 
 ```json
 "sectors": [
-  {"sector": "Technology", "total_exposure": 1100.00, "percent": 55.0,
-   "exposure_by_etf": {"VOO": 815.55, "QQQ": 285.89}},
-  {"sector": "Financial Services", "total_exposure": 300.00, "percent": 15.0,
-   "exposure_by_etf": {"VOO": 300.00}}
-]
+  {"sector": "Technology", "total_exposure": 1101.44, "percent": 70.99,
+   "exposure_by_etf": {"VOO": 815.55, "QQQ": 285.89},
+   "exposure_pct_by_etf": {"VOO": 74.05, "QQQ": 25.95},
+   "concentration_level": "high"},
+  {"sector": "Financial Services", "total_exposure": 300.00, "percent": 19.34,
+   "exposure_by_etf": {"VOO": 300.00}, "exposure_pct_by_etf": {"VOO": 100.0},
+   "concentration_level": "normal"}
+],
+"missing_sectors": ["Basic Materials", "Communication Services", "Consumer Cyclical",
+  "Consumer Defensive", "Healthcare", "Industrials", "Real Estate", "Utilities"]
 ```
 
-**Consumers:** Narration (main input of the current prompt) + KPI (sector
-table on the dashboard).
+`sectors` is now sorted by `percent` descending in Python (previously left
+to the frontend to sort client-side). `exposure_pct_by_etf` is
+`exposure_by_etf` re-expressed as % of *that sector's own* total (not the
+portfolio) — which ETFs drive that sector's weight, without the LLM
+dividing anything; same pattern as `overlap`'s `exposure_pct_by_etf`.
 
-**Tentative narration direction:** identify sector(s) above
-`CONCENTRATION_THRESHOLD_PERCENT` (currently 35%, constant in `llm.py`); flag
-silent overlap between different ETFs sharing a dominant sector; suggest a
-diversification direction without recommending specific tickers/ETFs.
+`concentration_level` **replaces** the old `is_concentrated`/
+`CONCENTRATION_THRESHOLD_PERCENT` (a fixed 35% of the whole portfolio) with
+the same fair-share mechanism used in `concentration.py`, applied at sector
+level: compares a sector's real USD exposure to `total_usd / number of
+distinct sectors present in the portfolio` (not the 11 known sectors —
+just the ones actually held). Deliberately **stricter** multipliers than
+concentration.py's holding-level 2x/3x — `SECTOR_MODERATE_MULTIPLIER = 1.5`,
+`SECTOR_HIGH_MULTIPLIER = 2.0` in `sector_exposure.py`, both named constants
+so they're easy to retune, a starting point rather than a final call. This
+was a deliberate full replacement, not an addition alongside the old field
+— unlike every other insight this session, this one required touching
+`app/services/llm.py`'s already-live prompt (`_build_prompt` now reads
+`concentration_level` and marks `[MODERADO]`/`[ALTO]` instead of
+`[CONCENTRADO]`), since `is_concentrated` was the one field from this whole
+block of work that had a real, already-wired consumer outside of drafts —
+see `docs/DECISIONS.md` for the full reasoning.
+
+`missing_sectors` is a plain list of names (yfinance's own 11-sector
+taxonomy, see `KNOWN_SECTORS` in `sector_exposure.py`) — **deliberately no
+percentages computed for it**: a missing sector is 0% by definition, nothing
+to calculate. Kept simple on purpose (just presence/absence) — the useful
+signal is "you have zero exposure here," not a number.
+
+**Consumers:** `sectors` → Narration **and** Chart (bar chart, present
+sectors only, already sorted descending). `missing_sectors` → Narration
+**and** a simple text callout next to the chart (not a chart itself — a
+"you have no exposure to: X, Y, Z" list).
+
+**Narration direction (closed 2026-09-18):**
+1. Identify sectors marked `"moderate"`/`"high"` — the LLM reads the flag,
+   it doesn't compare percentages or recompute a threshold itself.
+   Prioritize `"high"` sectors.
+2. Use `exposure_pct_by_etf` to name which ETF(s) drive a flagged sector's
+   weight — and flag the "silent overlap" case: if a concentrated sector's
+   exposure comes from more than one ETF, the diversification those ETFs
+   appeared to offer is more apparent than real.
+3. **Always mention `missing_sectors`**, as a distinct closing point, not
+   folded into the concentration discussion — "your portfolio has no
+   exposure to Healthcare, Real Estate, Utilities" is a separate, standing
+   fact worth stating regardless of whether anything is flagged as
+   concentrated.
+4. Suggest a diversification direction (e.g. reduce Technology, add a
+   defensive sector) without recommending specific tickers/ETFs.
+
+**Visualization direction (closed 2026-09-18):** a bar chart of the present
+sectors only, from `sectors` (already sorted descending, no frontend
+sorting needed anymore), plus a simple callout/badge next to it listing
+`missing_sectors` by name — not a second chart, just a list. This is the
+one insight with a real, already-live frontend consumer today
+(`app/static/app.js::renderSectors`, a plain table) — that table doesn't
+yet render `concentration_level`, `exposure_pct_by_etf`, or
+`missing_sectors` at all; updating it is explicitly deferred to the
+upcoming frontend session, not done here.
+
+**Tentative narration prompt (draft, starting point for Fase 2 — note: this
+one already has a REAL prompt live in `llm.py` today, updated in this
+session to use `concentration_level`; the draft below is what a from-scratch
+Fase 2 rewrite could look like, folding in `missing_sectors`, which the
+current live prompt doesn't mention at all yet):**
+
+```
+Sos un analista financiero. A continuación tenés la exposición sectorial
+agregada de un portfolio de ETFs, ya resuelta — sectores presentes con su
+nivel de concentración, y sectores en los que el portafolio no tiene nada.
+
+Sectores presentes (ya ordenados de mayor a menor, con qué ETF aporta más y
+si están marcados por sobre-concentración):
+- Technology: 70.99% ($1101.44), principalmente vía VOO (74%). Nivel: ALTO.
+- Financial Services: 19.34% ($300.00), 100% vía VOO. Nivel: normal.
+- ...
+
+Sectores sin ninguna exposición: Healthcare, Real Estate, Utilities, ...
+
+Criterio de análisis:
+- Los niveles ALTO/MODERADO ya están calculados comparando cada sector
+  contra un reparto parejo entre los sectores que sí tenés — no repitas ese
+  cálculo ni lo cuestiones.
+- Prestá atención al overlap silencioso: si un sector marcado ALTO viene de
+  más de un ETF, el efecto diversificador de "tener varios ETFs" es más
+  aparente que real.
+- La lista de sectores sin exposición es un hecho aparte, no una alerta de
+  la misma naturaleza que la concentración — mencionala siempre, incluso si
+  no hay ningún sector concentrado.
+
+Tu respuesta (4-6 oraciones, en español, directa y accionable):
+1. Si hay sectores ALTO o MODERADO, identificalos y explicá el riesgo,
+   priorizando los ALTO. Si no hay ninguno, indicá que la cartera está en
+   un rango razonable en cuanto a concentración.
+2. Mencioná los sectores sin exposición como dato aparte — no es lo mismo
+   "tenés demasiado en Technology" que "no tenés nada en Real Estate", son
+   dos observaciones distintas.
+3. Sugerí una dirección de diversificación general, sin recomendar tickers
+   o ETFs específicos.
+4. No uses frases genéricas tipo "consulte a un asesor financiero".
+```
 
 ---
 
