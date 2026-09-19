@@ -14,8 +14,8 @@ Known pending items:
 - The ETF-holdings / sector cache (see "Caching" below) refreshes on demand. For a deployed, multi-user setup, add a cron / scheduled job that warms the cache overnight (walk a watchlist and refetch) so no `/analyze` call ever blocks on yfinance.
 - Add a `POST /analyze?refresh=1` query param to bypass the cache for a single request (today the only bypass is the `ETF_CACHE_ENABLED=0` env var, which is global).
 - Turn the yfinance coupling in `app/services/market_data_provider.py` into a formal `MarketDataProvider` interface with more than one implementation, plus a richer data contract that returns the full holdings list instead of only the top 10. The seam already exists in that module; what's missing is the abstraction and picking the replacement API.
-- Test coverage gaps still uncovered from earlier work: `analyze_with_llm` with a mocked `ollama.Client` (success and exception), `group_by_sector` with all-zero exposure, and a `TestClient` check for the `/analyze` 502. Cache orchestration in `app/services/market_data.py` is now covered in `tests/test_market_data.py`, and `JsonFileCache` in `tests/test_cache.py`.
-- Improve the LLM layer to produce a sharper insight, possibly with a multi-agent system (work parked on the `llm/prompt-and-agents` branch). Direction: keep every deterministic step in Python (sorting sectors by `percent`, flagging which ones exceed `CONCENTRATION_THRESHOLD_PERCENT`) and hand it to the model as resolved facts; the LLM should only interpret the labeled data and phrase the diversification recommendation, never rank or compare numbers. Concretely in `_build_prompt`: sort `sectors` by `percent` descending before building the lines; add an explicit per-sector "exceeds / within threshold" flag to each line; reword the instructions to drop "identify" and "check if above the threshold" (already resolved in the data) and ask only for interpretation and direction.
+- Test coverage gaps still uncovered from earlier work: `analyze_with_llm` with a mocked `ollama.Client` (success and exception), and a `TestClient` check for the `/analyze` 502. Cache orchestration in `app/services/market_data.py` is now covered in `tests/test_market_data.py`, `JsonFileCache` in `tests/test_cache.py`, and `sector_exposure`'s all-zero-exposure case in `tests/test_metrics_sector_exposure.py`.
+- Improve the LLM layer to produce a sharper insight for the 4 new metrics too, possibly with a multi-agent system (work parked on the `llm/prompt-and-agents` branch) — this is the Fase 2 work referenced above. The deterministic-step-in-Python direction described here previously for `sectors` specifically is done: `sectors` is sorted by `percent` in Python, each sector carries a computed `concentration_level` (`"normal"`/`"moderate"`/`"high"`, relative to the sectors actually present — not a fixed percent), and `_build_prompt` only interprets those labels, it doesn't compare or threshold anything itself. `docs/insights.md` (all 5 insights) has the closed narration/visualization direction and a draft prompt for each of the 4 not-yet-narrated metrics — that's the starting point for this item, not a blank slate.
 
 Containerization / deploy (none of these block the current MVP; tackle them when working on deploy):
 - Resolve how the app container reaches Ollama. Ollama currently runs on the host, not in a container, so `OLLAMA_HOST=localhost` won't work from inside the container (needs `host.docker.internal`, the host IP, a shared Docker network, or Ollama in its own container).
@@ -54,7 +54,7 @@ For local development: install Ollama, run `ollama serve` (or the systemd servic
 
 ### Caching
 
-ETF holdings and sector lookups are cached on disk (one JSON file each, under `ETF_CACHE_DIR`) so repeated analyses don't re-hit yfinance. The cache fills on demand: the first `/analyze` pays the full yfinance cost, later ones with the same ETFs are near-instant. Especially useful for iterating on the LLM prompt, where the market data stays constant.
+Every yfinance lookup is cached on disk, one JSON file per dataset under `ETF_CACHE_DIR` (`etf_holdings.json`, `company_profiles.json` — sector + P/E per symbol, `asset_classes.json`, `equity_holdings.json`, `fund_operations.json`), so repeated analyses don't re-hit yfinance. The cache fills on demand: the first `/analyze` pays the full yfinance cost, later ones with the same ETFs are near-instant. Especially useful for iterating on the LLM prompt, where the market data stays constant.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -80,14 +80,19 @@ CSV
   → parse_portfolio()
 list[Position]: {"ticker": str, "quantity": float}
   → build_context() (app/metrics/context.py)
-MetricContext: holdings, weighted exposure by symbol, etf_usd_exposure, excluded ETFs
-  (runs get_all_holdings() + weight_by_exposure() once; excludes ETFs it couldn't
-   fetch, tagged "not_found" or "fetch_error" instead of dropping them silently)
+MetricContext: holdings, weighted exposure by symbol (each with sector + P/E),
+  etf_usd_exposure, per-ETF asset_classes/equity_holdings/fund_operations,
+  excluded ETFs
+  (runs _build_holdings() + _weight_by_exposure() once, and prefetches the
+   3 per-ETF datasets via _fetch_by_etf(); excludes ETFs it couldn't fetch,
+   tagged "not_found" or "fetch_error" instead of dropping them silently)
   → run_all() (app/metrics/registry.py)
   (invokes every auto-registered metric in app/metrics/*.py — sector exposure,
    overlap, concentration, asset class, valuation, expense ratio — isolating
    failures per metric instead of failing the whole request)
   → analyze_with_llm() (sectors only, for now)
-AnalyzeResponse: {sectors, overlap, overlap_by_etf, concentration, top_holdings_chart,
-  asset_class, valuation, expense_ratio, excluded_etfs, metrics_status, analysis}
-  (exact shape of each field: docs/insights.md)
+AnalyzeResponse: {sectors, missing_sectors, overlap, overlap_by_etf, concentration,
+  top_holdings_chart, asset_class, valuation, expense_ratio, excluded_etfs,
+  metrics_status, analysis}
+  (exact shape of each field, including narration/visualization direction and a
+   draft prompt for each: docs/insights.md)
