@@ -219,3 +219,5 @@ __marimo__/
 
 # ETF holdings / sector lookup cache (also matched by `.cache` above)
 .cache/
+data/*.csv
+!data/sample.csv
