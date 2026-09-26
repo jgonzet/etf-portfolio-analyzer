@@ -1,0 +1,53 @@
+"""Registry and orchestration for insight narration via the LLM.
+
+Each insight module registers a `narrate(enriched)` function with
+`@register_narrator(name)`. `run_narrations` invokes every registered
+narrator, one insight's Ollama call at a time — sequential for now (see
+docs/DECISIONS.md); isolating failures the same way `generate_narration`
+already isolates a single call's failure.
+"""
+
+import logging
+from typing import Callable
+
+from app.types import LLMAnalysis
+
+logger = logging.getLogger(__name__)
+
+NarratorFn = Callable[[dict], LLMAnalysis]
+
+_REGISTRY: dict[str, NarratorFn] = {}
+
+
+def register_narrator(name: str) -> Callable[[NarratorFn], NarratorFn]:
+    """Decorator that registers an insight's `narrate` function under `name`."""
+
+    def decorator(fn: NarratorFn) -> NarratorFn:
+        if name in _REGISTRY:
+            raise ValueError(f"A narrator named {name!r} is already registered")
+        _REGISTRY[name] = fn
+        return fn
+
+    return decorator
+
+
+def run_narrations(enriched: dict) -> dict[str, LLMAnalysis]:
+    """Run every registered narrator against `enriched`, keyed by name.
+
+    A narrator that raises doesn't take down the rest: its entry gets a
+    synthetic `available: False` result instead, same spirit as a single
+    `generate_narration` call failing.
+    """
+    results: dict[str, LLMAnalysis] = {}
+
+    for name, narrate in _REGISTRY.items():
+        try:
+            results[name] = narrate(enriched)
+        except Exception as e:
+            logger.warning("Narrator %r failed: %s", name, e)
+            results[name] = {
+                "summary": f"Análisis con LLM no disponible ({e.__class__.__name__}).",
+                "available": False,
+            }
+
+    return results

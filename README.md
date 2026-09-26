@@ -39,7 +39,7 @@ The `/analyze` endpoint calls an [Ollama](https://ollama.com) instance to genera
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL. |
 | `OLLAMA_MODEL` | `llama3.1` | Model to use for the analysis. |
 
-For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `analysis.available: false` with a fallback message instead of failing.
+For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `narration.<insight>.available: false` with a fallback message instead of failing.
 
 ### Caching
 
@@ -79,9 +79,10 @@ MetricContext: holdings, weighted exposure by symbol (each with sector + P/E),
   (invokes every auto-registered metric in app/metrics/*.py — sector exposure,
    overlap, concentration, asset class, valuation, expense ratio — isolating
    failures per metric instead of failing the whole request)
-  → analyze_with_llm() (sectors only, for now)
+  → run_narrations() (app/narration/registry.py — one Ollama call per
+   registered insight, sequential; sector_exposure only, for now)
 AnalyzeResponse: {sectors, missing_sectors, overlap, overlap_by_etf, concentration,
   top_holdings_chart, asset_class, valuation, expense_ratio, excluded_etfs,
-  metrics_status, analysis}
+  metrics_status, narration}
   (exact shape of each field, including narration/visualization direction and a
    draft prompt for each: docs/INSIGHTS.md)

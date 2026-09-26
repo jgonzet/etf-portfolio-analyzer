@@ -327,4 +327,6 @@ class AnalyzeResponse(TypedDict):
     expense_ratio: NotRequired[ExpenseRatioResult]
     excluded_etfs: list[ExcludedETF]
     metrics_status: dict[str, MetricStatus]
-    analysis: LLMAnalysis
+    narration: dict[str, LLMAnalysis]
+    """One `LLMAnalysis` per narrated insight, keyed by narrator name (see
+    `app/narration/registry.py::run_narrations`) — e.g. `"sector_exposure"`."""

@@ -39,7 +39,7 @@ EXPECTED_RESPONSE_KEYS = {
     "expense_ratio",
     "excluded_etfs",
     "metrics_status",
-    "analysis",
+    "narration",
 }
 EXPECTED_METRICS = {"sectors", "overlap", "concentration", "asset_class", "valuation", "expense_ratio"}
 
@@ -117,9 +117,9 @@ def _run_checks(response: dict) -> None:
     if excluded:
         print(f"  WARNING: {len(excluded)} ETF(s) excluded (non-fatal): {excluded}")
 
-    analysis = response["analysis"]
-    if not analysis["available"]:
-        print(f"  WARNING: LLM analysis unavailable (non-fatal): {analysis['summary']}")
+    narration = response["narration"]["sector_exposure"]
+    if not narration["available"]:
+        print(f"  WARNING: LLM narration unavailable (non-fatal): {narration['summary']}")
 
 
 def main() -> int:

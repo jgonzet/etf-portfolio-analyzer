@@ -11,7 +11,7 @@ from app.parser.portfolio_parser import (
 )
 
 from app.metrics import build_context, run_all
-from app.services.llm import analyze_with_llm
+from app.narration import run_narrations
 from app.types import AnalyzeResponse
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -49,7 +49,7 @@ async def analyze_portfolio(
 
     enriched, metrics_status = run_all(ctx)
 
-    analysis = await run_in_threadpool(analyze_with_llm, enriched["sectors"])
+    narration = await run_in_threadpool(run_narrations, enriched)
 
     return cast(
         AnalyzeResponse,
@@ -57,7 +57,7 @@ async def analyze_portfolio(
             **enriched,
             "excluded_etfs": ctx["excluded"],
             "metrics_status": metrics_status,
-            "analysis": analysis,
+            "narration": narration,
         },
     )
 
