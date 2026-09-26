@@ -221,3 +221,6 @@ __marimo__/
 .cache/
 data/*.csv
 !data/sample.csv
+
+# Claude Code local permission/session config — machine-specific, not shared
+.claude/
