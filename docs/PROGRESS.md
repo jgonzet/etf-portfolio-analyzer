@@ -463,4 +463,196 @@ Mismo `AnalyzeResponse`, sin cambios de forma. `MetricContext` gana 3 campos nue
 - Tests de `get_all_holdings`/`weight_by_exposure` movidos de `test_market_data.py` a `test_metrics_context.py`, más tests nuevos para `_fetch_by_etf` (éxito, skip por excepción) y para que `build_context` puebla/omite los 3 campos nuevos por ETF.
 - `test_metrics_asset_class.py`/`test_metrics_valuation.py`/`test_metrics_expense_ratio.py` reescritos: ya no mockean fetch, arman el `ctx` directo — misma cobertura de comportamiento (skip por ETF ausente, `ValueError` si no hay ninguno, guard de total cero).
 - `uv run pytest` → 83 verdes; `uv run mypy app/` sin errores.
-- `scripts/smoke_test.py` corrido contra la app real (yfinance + Ollama en vivo, sin mocks): `/analyze` con `data/sample.csv` devuelve la forma esperada, las 6 métricas disponibles, sectores sumando ~100%, asset class con `stock_pct` dominante.
+- `scripts/smoke_test.py` corrido contra la app real (yfinance y Ollama en vivo, sin mocks): `/analyze` con `data/sample.csv` devuelve la forma esperada, las 6 métricas disponibles, sectores sumando ~100%, asset class con `stock_pct` dominante.
+
+## 2026-09-17 — Concentration: threshold_pct fijo reemplazado por niveles de sobre-exposición dinámicos
+
+### Purpose
+
+Cerrar la brecha de la capa de datos del insight de concentración de holdings, antes de escribir la narración LLM (Fase 2). `threshold_pct` era siempre `null` — un % fijo no tiene sentido comparando portfolios de tamaños muy distintos (50% en un solo holding es normal en un portfolio de 2 empresas a propósito, no una alerta).
+
+### Input
+
+`ctx["weighted"]` (exposición por empresa) y `ctx["total_usd_exposure"]`, ya existentes — sin cambios de entrada.
+
+### Output
+
+Cada holding en `concentration.holdings` gana `pct_of_sector` (su share dentro de su propio sector), `portfolio_overweight_level` y `sector_overweight_level` (`"normal"`/`"moderate"`/`"high"`). `threshold_pct` se elimina de `ConcentrationResult`. `top_holdings_chart` también hereda `portfolio_overweight_level` por barra, para poder colorear el gráfico por riesgo más adelante.
+
+### Logic
+
+1. Se calcula un "reparto parejo" (fair share): el total en dólares dividido la cantidad de holdings distintos (a nivel portafolio), o dividido la cantidad de holdings del mismo sector (a nivel sector).
+2. Se compara la exposición real de cada holding contra ese reparto parejo: menos de 2x es `"normal"`, entre 2x y 3x es `"moderate"`, 3x o más es `"high"`.
+3. Es relativo, no un % fijo, para que un portfolio concentrado en pocos holdings a propósito no se marque como riesgoso solo por ser chico.
+4. `top_holdings_chart` reutiliza el `portfolio_overweight_level` ya calculado por holding, sin recalcular nada.
+
+### Important assumptions
+
+- Los cortes 2x/3x son un punto de partida documentado, no un valor validado contra portfolios reales — quedaron como constantes fáciles de tunear.
+- `sector_overweight_level` solo compara contra otras empresas del mismo sector, no depende del insight de `sector_exposure`.
+
+### Location
+
+- `app/metrics/concentration.py` (`_overweight_level`)
+- `app/types.py` (`ConcentrationHolding`, `OverweightLevel`)
+- `tests/test_metrics_concentration.py`
+- Commits: `ff29dd7`, `328c69b`
+
+### Tests
+
+- 17 tests en `test_metrics_concentration.py`: bordes exactos en 2x y 3x, caso de un solo holding (N=1), aislamiento entre sectores, guard de exposición total cero.
+- `uv run pytest` → 90 verdes; `uv run mypy app/` sin errores.
+
+## 2026-09-17 — Asset class: rankings planos reemplazados por breakdowns top-5+resto
+
+### Purpose
+
+Cerrar la brecha de datos de asset class. `bond_ranking`/`cash_ranking`/`preferred_ranking` daban una lista de ETFs ordenada sin ningún número al lado — la narración hubiera tenido que cruzar contra `by_etf` para poder explicar "¿por qué tengo tanto en bonos?".
+
+### Input
+
+`ctx["asset_classes"]` (ya centralizado en `build_context` desde una sesión anterior) — sin cambios de entrada.
+
+### Output
+
+`bond_breakdown`/`cash_breakdown`/`preferred_breakdown` reemplazan por completo a los 3 rankings — cada uno con el top 5 de ETFs por dólar aportado a esa categoría, más un `rest` agregado con el resto, ambos ya con su monto en USD y su % de esa categoría calculado. También se documentó (sin tocar código) la dirección de visualización: una torta con `portfolio` y una barra apilada por ETF sin filtrar.
+
+### Logic
+
+1. Por categoría (bond/cash/preferred), se ordenan los ETFs de mayor a menor por el monto en dólares que aportan a esa categoría puntual.
+2. Se toman los primeros 5 como `top`; el resto se agrupa en un único `rest` con su propio monto y %.
+3. Se evaluó y se descartó filtrar la barra apilada a solo ETFs con contenido "significativo" de bonos/cash — reintroduciría el mismo tipo de umbral fijo que este insight decidió explícitamente no necesitar.
+
+### Important assumptions
+
+- A diferencia de concentration, no se agregó ningún nivel de sobre-exposición acá — la composición del portafolio se informa tal cual es, sin juzgarla como mucha o poca.
+
+### Location
+
+- `app/metrics/asset_class.py` (`_category_breakdown`, `CATEGORY_TOP_N = 5`)
+- `app/types.py` (`AssetClassCategoryBreakdown`, `AssetClassCategoryEntry`, `AssetClassCategoryRest`)
+- `tests/test_metrics_asset_class.py`
+- Commits: `2b5bc2c`, `972be07`
+
+### Tests
+
+- 10 tests en `test_metrics_asset_class.py`: breakdowns independientes entre sí, orden por dólares (no por %), borde top-5/resto.
+- `uv run pytest` → 92 verdes; `uv run mypy app/` sin errores.
+
+## 2026-09-17 — Valuation: P/E a nivel empresa (distribución + extremos), con fetch nuevo de P/E por símbolo
+
+### Purpose
+
+Cerrar valuation. La idea original era detectar "ETF atípico" vía `spread.delta`, pero ese P/E es un promedio que yfinance calcula a nivel fondo — no permite responder qué empresa puntual, dentro de los ETFs, es cara o barata. Eso requería un dato que no existía en ningún lado del proyecto: P/E por empresa individual.
+
+### Input
+
+Nuevo: `ctx["weighted"]` gana un campo `pe` por empresa. Se obtiene fusionando el fetch de P/E dentro de `get_company_profile`, la misma llamada a `yf.Ticker(symbol).info` que ya se usaba para traer `sector` — sin costo extra de red.
+
+### Output
+
+`valuation` gana `pe_distribution` (11 franjas fijas de 5 puntos, de 0 a 50 más un `"50+"` abierto, con `median_pe`/`companies_with_pe`/`companies_without_pe`) y `pe_extremes` (las 5 empresas más caras y las 5 más baratas por P/E, cada una con su exposición y % del portafolio). `portfolio_weighted` y `spread` (las 4 métricas, a nivel ETF) quedan intactos — disponibles, no narrados por ahora.
+
+### Logic
+
+1. `get_company_profile`/`fetch_company_profile` reemplazan a `get_sector`/`fetch_sector`: la misma llamada a `Ticker.info` ahora también lee `trailingPE`.
+2. `Holding`/`ExposureBySymbol` ganan `pe: float | None` — `None` cuando la empresa no tiene un P/E válido (común en empresas no rentables); se excluye del análisis en vez de inventarle un valor.
+3. Se cuentan las empresas con P/E válido en franjas fijas (ancho configurable) para armar el histograma, y se calcula la mediana a nivel empresa (distinta de `portfolio_weighted.pe`, que es a nivel ETF — la diferencia entre ambas es informativa, no un error).
+4. Se ordenan las empresas con P/E válido y se toman las 5 más caras y las 5 más baratas, cada una con su peso real en dólares y % del portafolio.
+5. Se evaluó y descartó un boxplot para visualizar la distribución (requiere que el usuario entienda cuartiles) a favor de un histograma de barras simple.
+
+### Important assumptions
+
+- El caché en disco de `get_sector` se renombró de `sectors.json` a `company_profiles.json` — un caché viejo con el nombre anterior queda huérfano en `.cache/`, no se migra automáticamente.
+
+### Location
+
+- `app/services/market_data_provider.py` (`fetch_company_profile`)
+- `app/services/market_data.py` (`get_company_profile`, caché `company_profiles.json`)
+- `app/metrics/context.py` (`_build_holdings`, `_weight_by_exposure`)
+- `app/metrics/valuation.py` (`_pe_bins`, `_pe_entry`, `PE_BIN_WIDTH`, `PE_BIN_MAX`, `PE_TOP_N`)
+- `app/types.py` (`CompanyProfile`, `PEDistribution`, `PEDistributionBin`, `PEExtremes`, `PECompanyEntry`)
+- `tests/test_market_data.py`, `tests/test_metrics_context.py`, `tests/test_metrics_valuation.py`
+- Commits: `fe7b3e8`, `70d2f9e`
+
+### Tests
+
+- 16 tests en `test_metrics_valuation.py` (bordes de bins, mediana con cantidad par/impar, exclusión de empresas sin P/E, tope de 5, `pct_of_portfolio` en las entradas), más los tests de plomería actualizados en `test_market_data.py`/`test_metrics_context.py`.
+- `uv run pytest` → 105 verdes; `uv run mypy app/` sin errores.
+
+## 2026-09-18 — Overlap: headline de superposición del portafolio, flag de "por encima del promedio"
+
+### Purpose
+
+Cerrar overlap. `overlap_by_etf` ya respondía "si vendo este ETF, cuánto quedaría cubierto por el resto", pero no había un número único a nivel portafolio, ni una marca explícita de qué ETFs son inusualmente redundantes — la narración hubiera tenido que inferirlo del orden de una lista.
+
+### Input
+
+Sin cambios de entrada — sigue usando `ctx["weighted"]` y `ctx["etf_usd_exposure"]`.
+
+### Output
+
+`overlap.overall_overlap_pct` (headline: % del portafolio en empresas compartidas por 2+ ETFs), `overlap_by_etf[].above_portfolio_average` (booleano por ETF), y `SharedHolding.exposure_pct_by_etf` (desglose porcentual por empresa compartida, pensado para una torta por holding).
+
+### Logic
+
+1. Se evaluó y descartó comparar ETFs de a pares (o promediar esas comparaciones) para medir redundancia: no detecta el caso de un ETF con mucho overlap repartido fino entre varios otros ETFs, sin que ninguno individual llegue a un % alto.
+2. `retained_if_removed_pct` (ya existente) sí evita ese problema, porque suma la cobertura de todos los demás ETFs juntos por holding, no de a pares — se mantiene como métrica base, no se reemplaza.
+3. `overall_overlap_pct` se calcula aparte y más simple: dólares en holdings compartidos por 2 o más ETFs, sobre el total del portafolio.
+4. `above_portfolio_average` compara cada ETF contra ese número general (no contra un valor fijo) — puede marcar a más de un ETF a la vez.
+5. `exposure_pct_by_etf` convierte cada `exposure_by_etf` compartido a % del total de esa empresa puntual.
+
+### Important assumptions
+
+- La decisión de no usar comparación de a pares quedó documentada explícitamente (no fue un descuido), porque es la opción más intuitiva y puede volver a proponerse si no se recuerda el motivo por el que se descartó.
+
+### Location
+
+- `app/metrics/overlap.py`
+- `app/types.py` (`SharedHolding`, `OverlapByETF`, `OverlapResult`)
+- `tests/test_metrics_overlap.py`
+- Commit: `ebbd7d4`
+
+### Tests
+
+- 14 tests en `test_metrics_overlap.py`.
+- `uv run pytest` → 110 verdes; `uv run mypy app/` sin errores.
+
+## 2026-09-18 — Sector exposure: is_concentrated fijo reemplazado por nivel dinámico + detección de sectores sin exposición
+
+### Purpose
+
+Cerrar el último de los 5 insights. `is_concentrated` (un 35% fijo del portafolio total) no distinguía dos problemas distintos: "tengo demasiado en un sector" de "no tengo nada en un sector entero" (ej. cero exposición a Healthcare) — un portfolio puede verse bien si solo se evalúa lo que sí tiene.
+
+### Input
+
+Sin cambios de entrada — `ctx["weighted"]`.
+
+### Output
+
+`sectors` gana `concentration_level` (reemplaza por completo a `is_concentrated`/`CONCENTRATION_THRESHOLD_PERCENT`) y `exposure_pct_by_etf`; se agrega `missing_sectors` como campo hermano nuevo (sectores con exposición cero, comparado contra los 11 sectores reales de yfinance). `sectors` ahora viene ordenado por `percent` desde Python (antes lo ordenaba el frontend en JS).
+
+### Logic
+
+1. Se calcula el reparto parejo entre los sectores presentes en el portafolio (no los 11 posibles) — mismo mecanismo que `concentration.py`, con umbrales más estrictos (1.5x/2x en vez de 2x/3x) porque hay como mucho 11 sectores posibles, no cientos de holdings.
+2. Se compara cada sector contra ese reparto parejo para asignarle `"normal"`/`"moderate"`/`"high"`.
+3. Aparte, se compara el conjunto de sectores presentes contra una lista de referencia hardcodeada de los 11 sectores de yfinance (copiada, no importada en vivo desde `yfinance.const`) para armar `missing_sectors` — sin ningún % calculado, un sector faltante es 0% por definición.
+4. Como `is_concentrated` ya estaba en uso en un prompt real de `llm.py` (no un borrador), se actualizó `_build_prompt` para leer `concentration_level` en vez de `is_concentrated` — única excepción de esta sesión a la regla de no tocar `llm.py`.
+
+### Important assumptions
+
+- Los umbrales 1.5x/2x son un punto de partida, igual que en concentration — no un valor validado contra portfolios reales.
+- La lista de 11 sectores está copiada de `yfinance.const`, no importada en vivo, para no depender de un módulo interno de la librería que puede cambiar sin aviso en una actualización.
+
+### Location
+
+- `app/metrics/sector_exposure.py` (`_concentration_level`, `KNOWN_SECTORS`, `SECTOR_MODERATE_MULTIPLIER`, `SECTOR_HIGH_MULTIPLIER`)
+- `app/types.py` (`SectorExposure`, `OverweightLevel`)
+- `app/services/llm.py` (`_build_prompt`)
+- `tests/test_metrics_sector_exposure.py`, `tests/test_llm.py`
+- Commit: `d7e7b8d`
+
+### Tests
+
+- 12 tests en `test_metrics_sector_exposure.py` + 4 en `test_llm.py`.
+- `uv run pytest` → 118 verdes; `uv run mypy app/` sin errores.
