@@ -656,3 +656,52 @@ Sin cambios de entrada — `ctx["weighted"]`.
 
 - 12 tests en `test_metrics_sector_exposure.py` + 4 en `test_llm.py`.
 - `uv run pytest` → 118 verdes; `uv run mypy app/` sin errores.
+
+## 2026-09-26 — Narración por LLM reconstruida desde cero como paquete auto-registrado, primer insight (sector_exposure) implementado
+
+### Purpose
+
+Arrancar la Fase 2 del proyecto (implementar la narración de cada insight, definida en `docs/INSIGHTS.md`). `app/services/llm.py` era código legado de un intento anterior con una forma de dataset distinta — solo narraba `sectors`, ignoraba `missing_sectors` y no tenía forma de sumar más insights sin reescribir la función entera. Esta sesión lo reemplaza por completo y deja funcionando el primero de los 5 insights (sector_exposure) de punta a punta.
+
+### Input
+
+`enriched` (el dict fusionado que devuelve `app/metrics/registry.py::run_all`) — hoy solo se leen `sectors: list[SectorExposure]` y `missing_sectors: list[str]`.
+
+### Output
+
+`AnalyzeResponse.narration: dict[str, LLMAnalysis]` — reemplaza al campo singular `AnalyzeResponse.analysis: LLMAnalysis`. Hoy trae una sola clave (`"sector_exposure"`), pero la forma ya soporta una por cada insight que se sume después.
+
+### Logic
+
+1. `app/services/llm.py` se redujo a una sola función genérica, `generate_narration(prompt) -> LLMAnalysis`, sin ningún conocimiento de insights — solo llama a Ollama y aísla fallas (timeout, conexión, error de modelo) detrás de `available: False`.
+2. Cada insight vive en su propio archivo bajo `app/narration/` (hoy solo `sector_exposure.py`), con dos funciones de firma uniforme — `build_prompt(enriched) -> str` (arma el texto del prompt, sin calcular nada) y `narrate(enriched) -> LLMAnalysis` (corta camino si no hay nada que narrar, si no delega en `generate_narration`) — registradas con `@register_narrator(name)`.
+3. `app/narration/__init__.py` descubre cada archivo del paquete solo (mismo truco de `pkgutil` que ya usa `app/metrics/__init__.py`) — sumar el insight 2 es poner un archivo nuevo, sin tocar el resto.
+4. `app/narration/registry.py::run_narrations(enriched)` corre cada narrador registrado, uno por vez (secuencial, ver `docs/DECISIONS.md`) — si uno tira una excepción no capturada por `generate_narration`, esa entrada queda con `available: False` sin tumbar a los demás.
+5. `app/main.py` llama a `run_narrations(enriched)` una sola vez en vez de un narrador puntual.
+6. El prompt de `sector_exposure` (adaptado del borrador cerrado en `docs/INSIGHTS.md` §1) se validó a mano contra un fixture congelado armado con datos reales (`tests/fixtures/sector_exposure_narration.py`, capturado de una corrida real contra `data/Portfolio Thunderhound - Portafolio.csv`), usando un script de preview genérico y reusable para cualquier insight (`scripts/preview_narration.py <insight>`) que nunca pasa por el orquestador — así probar un insight no espera a que corran los demás.
+
+### Important assumptions
+
+- `app/static/app.js` quedó sin tocar a propósito — sigue leyendo el campo `analysis` que ya no existe en la respuesta. El frontend está encarado para una reescritura completa, no un parche de nombre de campo.
+- `tests/test_llm.py` se borró (testeaba `_build_prompt`, que dejó de existir) sin reemplazo automático — la evaluación del prompt es manual por ahora (script de preview + fixture congelado), a la espera de definir testing de LLMs.
+- `run_narrations` corre los narradores secuencial, no en paralelo — decisión explícita (ver `docs/DECISIONS.md`), no revisada todavía con más de un insight narrado.
+- El modelo default en código sigue siendo `llama3.1` (`DEFAULT_OLLAMA_MODEL` en `app/services/llm.py`) — no se cambió pese a que en pruebas manuales de esta sesión `qwen2.5:14b` narró sin alucinar y más rápido, una vez resuelto un problema de GPU no detectada en la máquina de desarrollo (driver de NVIDIA desactualizado tras un update de kernel — arreglo de infra local, no del repo). Queda para una segunda vuelta de refinamiento.
+
+### Location
+
+- `app/narration/__init__.py`, `app/narration/registry.py`, `app/narration/sector_exposure.py` (nuevos)
+- `app/services/llm.py` (reescrito)
+- `app/main.py`, `app/types.py` (`AnalyzeResponse.narration`)
+- `scripts/preview_narration.py` (nuevo), `scripts/smoke_test.py` (clave `narration` en vez de `analysis`)
+- `tests/fixtures/sector_exposure_narration.py` (nuevo), `tests/test_llm.py` (borrado)
+- Commit: `659957b`
+
+### Tests
+
+- No hay tests automáticos nuevos de narración (evaluación manual, ver "Important assumptions").
+- `uv run pytest` → 114 verdes (118 antes, menos los 4 de `test_llm.py` borrado); `uv run mypy` sin errores.
+
+### Issues
+
+- Cerrados: #1 (Design the Fase 2 LLM narration layer), #2 (Narrate sector exposure — Fase 2 rewrite).
+- Creados: #17 (Narración previa a los insights: comunicar problemas de retrieval), #18 (Segunda vuelta de refinamiento: prompt y modelo de sector_exposure).
