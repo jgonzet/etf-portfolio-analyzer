@@ -6,7 +6,7 @@ text. No calculation happens here — every number is already computed by
 `app/metrics/sector_exposure.py`; this module only formats it.
 """
 
-from app.narration.registry import register_narrator
+from app.narration.registry import NO_DATA_ANALYSIS, register_narrator
 from app.services.llm import generate_narration
 from app.types import LLMAnalysis, SectorExposure
 
@@ -85,8 +85,5 @@ def build_prompt(enriched: dict) -> str:
 def narrate(enriched: dict) -> LLMAnalysis:
     sectors = enriched.get("sectors")
     if not sectors:
-        return {
-            "summary": "No hay datos suficientes para generar un análisis.",
-            "available": False,
-        }
+        return NO_DATA_ANALYSIS
     return generate_narration(build_prompt(enriched))

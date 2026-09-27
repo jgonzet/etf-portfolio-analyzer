@@ -18,6 +18,15 @@ NarratorFn = Callable[[dict], LLMAnalysis]
 
 _REGISTRY: dict[str, NarratorFn] = {}
 
+NO_DATA_ANALYSIS: LLMAnalysis = {
+    "summary": "No hay datos suficientes para generar un análisis.",
+    "available": False,
+}
+"""Shared early-return value for `narrate()` when `enriched` is missing the
+data this insight needs — one definition so every narration module's
+"nothing to narrate" guard returns the exact same text, not a
+independently-typed copy per file."""
+
 
 def register_narrator(name: str) -> Callable[[NarratorFn], NarratorFn]:
     """Decorator that registers an insight's `narrate` function under `name`."""
