@@ -1,5 +1,13 @@
 # Progress Log
 
+## Next
+
+Narrar overlap (issue #3): escribir el prompt sobre `app/narration/`, siguiendo el
+borrador de `docs/INSIGHTS.md` §2. Primera ronda — queries razonables, no las
+finales.
+
+Synced at: 752d1c0
+
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
 ### Purpose
