@@ -2,11 +2,12 @@
 
 ## Next
 
-Narrar overlap (issue #3): escribir el prompt sobre `app/narration/`, siguiendo el
-borrador de `docs/INSIGHTS.md` §2. Primera ronda — queries razonables, no las
-finales.
+Narrar concentration (issue #4): mismo patrón que overlap y sector_exposure (la
+forma fija de cada módulo está documentada en `app/narration/__init__.py`), sobre
+`app/narration/`, siguiendo el borrador de `docs/INSIGHTS.md` §3. Primera ronda —
+queries razonables, no las finales.
 
-Synced at: 752d1c0
+Synced at: f594d15
 
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
@@ -713,3 +714,48 @@ Arrancar la Fase 2 del proyecto (implementar la narración de cada insight, defi
 
 - Cerrados: #1 (Design the Fase 2 LLM narration layer), #2 (Narrate sector exposure — Fase 2 rewrite).
 - Creados: #17 (Narración previa a los insights: comunicar problemas de retrieval), #18 (Segunda vuelta de refinamiento: prompt y modelo de sector_exposure).
+
+## 2026-09-27 — Narrate ETF overlap (second Fase 2 insight)
+
+### Purpose
+
+Segundo insight narrado de Fase 2 (después de sector_exposure): implementar la narración LLM para `overlap`/`overlap_by_etf`, cerrando el issue #3. La métrica ya estaba calculada desde antes (`app/metrics/overlap.py`); acá se agrega la capa de narración que faltaba, siguiendo la forma que `app/narration/__init__.py` documenta como convención fija para todo módulo del paquete.
+
+### Input
+
+`enriched` (el dict fusionado de `app/metrics/registry.py::run_all`) — este insight lee `overlap: OverlapResult` (`shared_holdings`, `overall_overlap_pct`) y `overlap_by_etf: list[OverlapByETF]`.
+
+### Output
+
+`AnalyzeResponse.narration["overlap"]: LLMAnalysis` — una entrada más en el dict de narración, sumada a `"sector_exposure"`.
+
+### Logic
+
+1. `app/narration/overlap.py::build_prompt(enriched)` arma el texto del prompt adaptado del borrador cerrado en `docs/INSIGHTS.md` §2: el % general de superposición del portafolio, más la lista de ETFs marcados `above_portfolio_average: true` (ya viene ordenada de mayor a menor desde `app/metrics/overlap.py`).
+2. `shared_holdings` (el detalle holding-por-holding) queda fuera del prompt a propósito — es el dato que alimenta el gráfico, no la narración (dirección ya cerrada en INSIGHTS.md §2).
+3. `narrate(enriched)` corta camino devolviendo `registry.NO_DATA_ANALYSIS` si `enriched["overlap"]` no está, siguiendo la misma convención que `sector_exposure.py` — sin llamar a Ollama en ese caso.
+4. El prompt se validó a mano contra `tests/fixtures/overlap_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/Portfolio Thunderhound - Portafolio.csv` (el mismo portafolio de testing que ya se usaba para sector_exposure) — corriendo `scripts/preview_narration.py overlap` contra el Ollama local.
+5. `scripts/smoke_test.py` ahora chequea disponibilidad de narración (`available: True`) para `sector_exposure` y `overlap` en la misma corrida contra `/analyze`.
+
+### Important assumptions
+
+- El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §2 — no se reescribió el contenido/criterio, solo se formatearon los datos reales en el texto. Es intencional para esta primera ronda (ver `## Next`); el ajuste de wording queda para una segunda vuelta.
+- El fixture congelado (`tests/fixtures/overlap_narration.py`) da 0% de superposición porque el portafolio de testing (Thunderhound) son puros ETFs de país único que no comparten holdings entre sí — un resultado real, no inventado, pero que solo ejercita la rama del prompt sin ningún ETF marcado por encima del promedio. La rama con un ETF sí marcado (ej. un portafolio VOO+QQQ) no quedó congelada en ningún fixture del repo.
+- `SPYM` (uno de los 15 tickers del CSV de Thunderhound) queda excluido upstream por `market_data_provider` (yfinance no tiene datos de holdings para ese ticker) — no llega nunca a esta métrica ni a la narración.
+
+### Location
+
+- `app/narration/overlap.py` (nuevo)
+- `tests/fixtures/overlap_narration.py` (nuevo)
+- `scripts/smoke_test.py` (chequeo de narración para overlap sumado)
+- Commit: `f834dde`
+
+### Tests
+
+- No hay tests automáticos de narración (mismo criterio que sector_exposure: evaluación manual vía fixture congelado + script de preview).
+- `uv run pytest` → 114 verdes; `uv run mypy app/` sin errores; `uv run python scripts/smoke_test.py` OK end-to-end contra `/analyze`.
+
+### Issues
+
+- Cerrados: #3 (Narrate ETF overlap).
+- Creados: #19 (Segunda vuelta de refinamiento: prompt de overlap).
