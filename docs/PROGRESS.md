@@ -2,12 +2,14 @@
 
 ## Next
 
-Narrar concentration (issue #4): mismo patrón que overlap y sector_exposure (la
+Narrar asset_class (issue #5): mismo patrón que overlap y concentration (la
 forma fija de cada módulo está documentada en `app/narration/__init__.py`), sobre
-`app/narration/`, siguiendo el borrador de `docs/INSIGHTS.md` §3. Primera ronda —
-queries razonables, no las finales.
+`app/narration/`, siguiendo el borrador de `docs/INSIGHTS.md` §4 — nota: este
+insight tiene dos prompts, uno para el headline siempre narrado y otro
+condicional para los `*_breakdown` (ver dirección cerrada en §4). Primera
+ronda — queries razonables, no las finales.
 
-Synced at: f594d15
+Synced at: 443fdb3
 
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
@@ -759,3 +761,46 @@ Segundo insight narrado de Fase 2 (después de sector_exposure): implementar la 
 
 - Cerrados: #3 (Narrate ETF overlap).
 - Creados: #19 (Segunda vuelta de refinamiento: prompt de overlap).
+
+## 2026-09-30 — Narrate holding concentration (third Fase 2 insight)
+
+### Purpose
+
+Tercer insight narrado de Fase 2 (después de sector_exposure y overlap): implementar la narración LLM para `concentration`, cerrando el issue #4. La métrica ya estaba calculada desde antes (`app/metrics/concentration.py`); acá se agrega la capa de narración que faltaba, siguiendo la forma que `app/narration/__init__.py` documenta como convención fija.
+
+### Input
+
+`enriched` (el dict fusionado de `app/metrics/registry.py::run_all`) — este insight lee `concentration: ConcentrationResult` (`holdings`, cada uno con `portfolio_overweight_level`/`sector_overweight_level` ya calculados).
+
+### Output
+
+`AnalyzeResponse.narration["concentration"]: LLMAnalysis` — una entrada más en el dict de narración, sumada a `"sector_exposure"` y `"overlap"`.
+
+### Logic
+
+1. `app/narration/concentration.py::build_prompt(enriched)` arma el texto del prompt adaptado del borrador cerrado en `docs/INSIGHTS.md` §3: cada holding con sector, exposición USD, % del portafolio, % del sector, `etf_count` y ambos niveles de sobre-exposición ya calculados.
+2. `narrate(enriched)` corta camino devolviendo `registry.NO_DATA_ANALYSIS` si `enriched["concentration"]["holdings"]` está vacío o ausente, misma convención que `sector_exposure.py`/`overlap.py` — sin llamar a Ollama en ese caso.
+3. El prompt se validó a mano contra `tests/fixtures/concentration_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/Portfolio Thunderhound - Portafolio.csv` (el mismo portafolio ya usado para sector_exposure y overlap) — corriendo `scripts/preview_narration.py concentration` contra el Ollama local.
+4. `scripts/smoke_test.py` ahora chequea disponibilidad de narración (`available: True`) para `sector_exposure`, `overlap` y `concentration` en la misma corrida contra `/analyze`.
+
+### Important assumptions
+
+- El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §3 — no se reescribió el contenido/criterio, solo se formatearon los datos reales en el texto. Es intencional para esta primera ronda (ver `## Next`); el ajuste de wording queda para una segunda vuelta.
+- El fixture congelado (`tests/fixtures/concentration_narration.py`) trae 5 holdings reales de Thunderhound, recortados a mano de los 150 que devuelve esa corrida completa, eligiendo filas que ejerciten las tres ramas del prompt: dos `"high"` (NVDA, AAPL) para probar la priorización entre varias, una `"moderate"`/sector `"high"` (AMZN) para el caso "la concentración del sector es en realidad una sola empresa", y dos `"normal"`/`"moderate"` de contraste (2330.TW, RY).
+- Todas las filas de Thunderhound tienen `etf_count: 1` (portafolio de ETFs de país único con casi ningún holding compartido, misma propiedad que ya documentó el fixture de `overlap`) — la regla de desempate "priorizar las que aparecen en pocos ETFs" nunca se ejercita con un caso real `etf_count > 1` en este fixture. La rama con `etf_count` mayor a 1 no quedó congelada en ningún fixture del repo (sí aparece en corridas contra `data/sample.csv`, VOO+QQQ, pero esa combinación no tuvo ningún holding `"high"`/`"moderate"` al capturarla el 2026-09-30, así que tampoco sirvió como fixture).
+
+### Location
+
+- `app/narration/concentration.py` (nuevo)
+- `tests/fixtures/concentration_narration.py` (nuevo)
+- `scripts/smoke_test.py` (chequeo de narración para concentration sumado)
+
+### Tests
+
+- No hay tests automáticos de narración (mismo criterio que sector_exposure y overlap: evaluación manual vía fixture congelado + script de preview).
+- `uv run pytest` → 114 verdes; `uv run mypy app/` sin errores; `uv run python scripts/smoke_test.py` OK end-to-end contra `/analyze`.
+
+### Issues
+
+- Cerrados: #4 (Narrate holding concentration).
+- Creados: #20 (Segunda vuelta de refinamiento: prompt de concentration, misma metodología que #18/#19 — wording sin ajustar, y la rama `etf_count > 1` para el desempate entre holdings ALTA sin probar contra una respuesta real de Ollama), #21 (Validación end-to-end de los 5 insights narrados en conjunto — bloqueado por #5 y #6, cubre latencia real de las 5 llamadas secuenciales y coherencia entre narraciones que comparten datos).
