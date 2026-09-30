@@ -9,7 +9,7 @@ insight tiene dos prompts, uno para el headline siempre narrado y otro
 condicional para los `*_breakdown` (ver dirección cerrada en §4). Primera
 ronda — queries razonables, no las finales.
 
-Synced at: 443fdb3
+Synced at: a8103db
 
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
