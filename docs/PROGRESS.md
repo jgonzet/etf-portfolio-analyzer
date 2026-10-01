@@ -2,14 +2,14 @@
 
 ## Next
 
-Narrar asset_class (issue #5): mismo patrón que overlap y concentration (la
-forma fija de cada módulo está documentada en `app/narration/__init__.py`), sobre
-`app/narration/`, siguiendo el borrador de `docs/INSIGHTS.md` §4 — nota: este
-insight tiene dos prompts, uno para el headline siempre narrado y otro
-condicional para los `*_breakdown` (ver dirección cerrada en §4). Primera
-ronda — queries razonables, no las finales.
+Narrar valuation profile (issue #6): mismo patrón que los 4 insights
+anteriores (la forma fija de cada módulo está documentada en
+`app/narration/__init__.py`), sobre `app/narration/`, siguiendo el borrador
+de `docs/INSIGHTS.md` §5. Último insight de Fase 2 sin narrar — una vez
+cerrado, #21 (validación end-to-end de los 5 insights narrados juntos) deja
+de estar bloqueado. Primera ronda — queries razonables, no las finales.
 
-Synced at: a8103db
+Synced at: aba15a0
 
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
@@ -804,3 +804,47 @@ Tercer insight narrado de Fase 2 (después de sector_exposure y overlap): implem
 
 - Cerrados: #4 (Narrate holding concentration).
 - Creados: #20 (Segunda vuelta de refinamiento: prompt de concentration, misma metodología que #18/#19 — wording sin ajustar, y la rama `etf_count > 1` para el desempate entre holdings ALTA sin probar contra una respuesta real de Ollama), #21 (Validación end-to-end de los 5 insights narrados en conjunto — bloqueado por #5 y #6, cubre latencia real de las 5 llamadas secuenciales y coherencia entre narraciones que comparten datos).
+
+## 2026-09-30 — Narrate asset class split, headline only (fourth Fase 2 insight)
+
+### Purpose
+
+Cuarto insight narrado de Fase 2 (después de sector_exposure, overlap y concentration): implementar la narración LLM del headline de `asset_class`, cerrando el issue #5. La métrica ya estaba calculada desde antes (`app/metrics/asset_class.py`); acá se agrega solo la mitad "headline" de la narración que `docs/INSIGHTS.md` §4 define para este insight — la otra mitad (el breakdown por categoría) queda explícitamente fuera de esta unidad de trabajo.
+
+### Input
+
+`enriched` (el dict fusionado de `app/metrics/registry.py::run_all`) — este insight lee únicamente `asset_class.portfolio: AssetClassPortfolio` (`stock_pct`, `bond_pct`, `cash_pct`, `preferred_pct`, ya calculados y ponderados a nivel portafolio). `by_etf` y los tres `*_breakdown` no se leen todavía.
+
+### Output
+
+`AnalyzeResponse.narration["asset_class"]: LLMAnalysis` — una entrada más en el dict de narración, sumada a `"sector_exposure"`, `"overlap"` y `"concentration"`.
+
+### Logic
+
+1. `app/narration/asset_class.py::build_prompt(enriched)` arma el texto del prompt adaptado del borrador cerrado en `docs/INSIGHTS.md` §4: solo la composición agregada del portafolio (4 porcentajes), sin umbral "alto/moderado/normal" — a diferencia de concentration, acá el criterio cerrado es informar la composición tal cual, sin juzgarla.
+2. `narrate(enriched)` corta camino devolviendo `registry.NO_DATA_ANALYSIS` si `enriched["asset_class"]["portfolio"]` está ausente, misma convención que los narrators anteriores — sin llamar a Ollama en ese caso.
+3. INSIGHTS.md §4 define este insight con **dos** prompts: el headline (siempre narrado, implementado acá) y un breakdown condicional por categoría (bond/cash/preferred) pensado para responder "¿de qué ETFs viene esto?" solo cuando el usuario pregunta. Investigando esa segunda mitad se encontró que la app no tiene ningún mecanismo para recibir una pregunta de seguimiento después de la respuesta inicial de `/analyze` (no hay endpoint de chat, ni nada similar) — es una pieza de arquitectura nueva, no decidida en ningún lado. Se abrió el issue #22 para esa decisión y el breakdown quedó fuera de esta unidad de trabajo.
+4. El prompt se validó a mano contra `tests/fixtures/asset_class_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/Portfolio Thunderhound - Portafolio.csv` (mismo portafolio que sector_exposure/overlap/concentration) — corriendo `scripts/preview_narration.py asset_class` contra el Ollama local.
+5. `scripts/smoke_test.py` ahora chequea disponibilidad de narración (`available: True`) para `sector_exposure`, `overlap`, `concentration` y `asset_class` en la misma corrida contra `/analyze` — antes de este cambio la lista no incluía `asset_class`, así que un narrator roto no se habría detectado.
+
+### Important assumptions
+
+- El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §4 — no se reescribió el contenido/criterio, solo se formatearon los datos reales en el texto. Es intencional para esta primera ronda (ver `## Next` anterior); el ajuste de wording queda para una segunda vuelta, igual que los demás insights.
+- El fixture congelado trae un caso real donde `bond_pct` y `preferred_pct` son 0.0 y `cash_pct` es 0.27 (Thunderhound es casi 100% equity) — ejercita la rama "colchón defensivo bajo o nulo" del punto 2 de la respuesta, pero no un caso con composición mixta real (bonos/preferentes con peso significativo). No se encontró ese caso en los portafolios de prueba disponibles.
+
+### Location
+
+- `app/narration/asset_class.py` (nuevo)
+- `tests/fixtures/asset_class_narration.py` (nuevo)
+- `scripts/smoke_test.py` (chequeo de narración para asset_class sumado)
+- `README.md` (estado de narración actualizado: 4 de 5 insights narrados)
+
+### Tests
+
+- No hay tests automáticos de narración (mismo criterio que los insights anteriores: evaluación manual vía fixture congelado + script de preview).
+- `uv run pytest` → 114 verdes; `uv run mypy app/` sin errores; `uv run python scripts/smoke_test.py` OK end-to-end contra `/analyze` (algunos narrators distintos a asset_class mostraron `ReadTimeout` intermitente contra el Ollama local entre corridas — warning no fatal, atribuible a carga del modelo local, no al código de este insight).
+
+### Issues
+
+- Cerrados: #5 (Narrate asset class split).
+- Creados: #22 (Diseñar un mecanismo de follow-up/chat para los breakdowns de insights — bloquea narrar la mitad "backup" de asset_class, y potencialmente otros insights futuros con el mismo patrón de dato de respaldo), #23 (Segunda vuelta de refinamiento: prompt del headline de asset_class, misma metodología que #18/#19/#20 — wording sin ajustar, y el fixture congelado solo ejercita un portafolio casi 100% equity, sin un caso real de composición mixta bonos/preferentes).
