@@ -2,14 +2,15 @@
 
 ## Next
 
-Narrar valuation profile (issue #6): mismo patrón que los 4 insights
-anteriores (la forma fija de cada módulo está documentada en
-`app/narration/__init__.py`), sobre `app/narration/`, siguiendo el borrador
-de `docs/INSIGHTS.md` §5. Último insight de Fase 2 sin narrar — una vez
-cerrado, #21 (validación end-to-end de los 5 insights narrados juntos) deja
-de estar bloqueado. Primera ronda — queries razonables, no las finales.
+Validación end-to-end de los 5 insights narrados juntos (issue #21): correr
+`/analyze` real con los 5 narradores a la vez sobre un mismo portafolio, medir
+la latencia real de las 5 llamadas secuenciales a Ollama y leer las 5
+narraciones juntas para detectar redundancias o contradicciones entre
+insights que comparten datos. Cada narración se validó hasta ahora por
+separado contra su fixture; `scripts/capture_analyze.py` ya deja la respuesta
+completa en `data/captures/` para revisarla.
 
-Synced at: aba15a0
+Synced at: 8aebd84
 
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
@@ -888,3 +889,48 @@ Ruta opcional a un CSV de portafolio (`ticker`, `quantity`). Sin argumento usa `
 ### Issues
 
 - Creados: #24 (sacar los fixtures con datos de portafolio real del historial de git antes de pasar el repo a público).
+
+
+## 2026-10-01 — Narrate valuation profile, P/E only (fifth and last Fase 2 insight)
+
+### Purpose
+
+Quinto y último insight narrado de Fase 2 (después de sector_exposure, overlap, concentration y asset_class): implementar la narración LLM de `valuation`, cerrando el issue #6. La métrica ya estaba calculada desde antes (`app/metrics/valuation.py`); acá se agrega solo la narración, con el alcance P/E-only decidido el 2026-09-17 (ver `docs/DECISIONS.md`).
+
+### Input
+
+`enriched` (el dict fusionado de `app/metrics/registry.py::run_all`). Este insight lee de `valuation`: `pe_distribution.median_pe` y `companies_without_pe`, `portfolio_weighted.pe` y `pe_extremes` (`most_expensive` y `cheapest`, hasta 5 empresas cada una, con `pe`, `sector` y `pct_of_portfolio`). No lee `pb`/`ps`/`pcf`, `by_etf`, `spread` ni `pe_distribution.bins` (los bins son para el gráfico, no para la prosa).
+
+### Output
+
+`AnalyzeResponse.narration["valuation"]: LLMAnalysis` — una entrada más en el dict de narración, sumada a las otras cuatro. Con esto `narration` tiene las 5 claves de los insights principales.
+
+### Logic
+
+1. `app/narration/valuation.py` sigue la forma fija definida en `app/narration/__init__.py`: un helper `_format_company_line` (una línea por empresa), `build_prompt(enriched)` y `narrate(enriched)` registrado con `@register_narrator("valuation")`.
+2. `build_prompt` adapta el borrador cerrado de `docs/INSIGHTS.md` §5: la mediana de P/E a nivel empresa es la referencia principal, el promedio ponderado a nivel ETF va como dato de contraste (si difieren bastante, el prompt pide mencionarlo), y las listas de más caras/más baratas se pasan ya ordenadas con su peso en el portafolio. La cantidad de empresas sin P/E se declara en el prompt como esperable, para que el modelo no la trate como dato faltante.
+3. `narrate` devuelve `registry.NO_DATA_ANALYSIS` sin llamar a Ollama si falta `valuation` o si `median_pe` es `None` (ninguna empresa con P/E válido).
+4. El prompt se validó a mano contra `tests/fixtures/valuation_narration.py` (captura real del portafolio Thunderhound, 2026-10-01) con `scripts/preview_narration.py valuation`. `scripts/smoke_test.py` ahora chequea también la disponibilidad de la narración de valuation.
+
+### Important assumptions
+
+- El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §5, sin ajustar wording — misma primera ronda que los demás insights.
+- En la corrida real contra Thunderhound el modelo dijo que el portafolio "paga caro" con una mediana de 19.43 y llamó "peso significativo" a una posición de 0.6%. El prompt no le da ninguna referencia de qué mediana es cara o barata ni de qué peso es relevante, y el modelo lo llena por su cuenta. Queda para la segunda vuelta.
+- El fixture solo ejercita un portafolio donde todos los extremos son posiciones chicas (la mayor es 0.6%), así que no cubre el caso "cara y además pesa mucho". Tampoco hay en los portafolios de prueba un caso con brecha grande entre mediana y promedio ponderado (acá 19.43 vs 21.39).
+- El fixture está ignorado por git (`tests/fixtures/*_narration.py`), igual que `data/captures/`. Un clon nuevo no lo trae: se regenera con `scripts/capture_analyze.py` y recortando de ahí.
+
+### Location
+
+- `app/narration/valuation.py` (nuevo)
+- `tests/fixtures/valuation_narration.py` (nuevo, ignorado por git)
+- `scripts/smoke_test.py` (chequeo de narración para valuation sumado)
+
+### Tests
+
+- No hay tests automáticos de narración (mismo criterio que los insights anteriores: evaluación manual vía fixture congelado + script de preview).
+- `uv run pytest` → 114 verdes; `uv run mypy app/` sin errores. La corrida de `scripts/capture_analyze.py` contra el portafolio Thunderhound devolvió `narration` con los 5 insights en `available: True`; `scripts/smoke_test.py` no se corrió completo en esta unidad de trabajo.
+
+### Issues
+
+- Cerrados: #6 (Narrate valuation profile).
+- Creados: #25 (Segunda vuelta de refinamiento: prompt de valuation — wording sin ajustar, y el fixture solo ejercita posiciones chicas y una brecha chica entre mediana y promedio ponderado).
