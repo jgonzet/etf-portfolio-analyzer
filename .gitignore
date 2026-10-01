@@ -223,6 +223,9 @@ data/*.csv
 !data/sample.csv
 # Full /analyze captures of real portfolios (scripts/capture_analyze.py)
 data/captures/
+# Narration fixtures are trimmed real-portfolio captures. The first four are
+# already tracked (see issue #24); ignoring the pattern keeps new ones out.
+tests/fixtures/*_narration.py
 
 # Claude Code local permission/session config — machine-specific, not shared
 .claude/
