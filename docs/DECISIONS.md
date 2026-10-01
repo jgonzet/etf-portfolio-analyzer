@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## Narration prompts evaluated by hand against frozen real-data fixtures; full /analyze captures kept out of git
+**Date:** 2026-10-01
+**Chose:** Each insight's narration prompt is checked manually: a frozen fixture (`tests/fixtures/<insight>_narration.py`, a trimmed slice of a real `/analyze` run, hand-fixed so it never drifts between runs) feeds `scripts/preview_narration.py <insight>`, which builds the prompt, calls the local Ollama and prints both for eyeballing. To cut slices from a real run without re-running the app each time, `scripts/capture_analyze.py` saves the full `/analyze` response verbatim to `data/captures/`, which is git-ignored.
+**Rejected:** Hitting live yfinance on every preview — slow, and a prompt-wording change gets confused with a data change. Automated assertions on LLM output — there is no agreed way yet to score a narration, so a pass/fail test would be arbitrary. Committing the full captures — they are the complete output for a real portfolio, a bigger exposure than the trimmed fixtures.
+**Reasoning:** Prompt quality is a judgment call a person has to read, and the point of freezing the input is that the only thing changing between two previews is the prompt. The trimmed fixtures are already in the repo, which is a known exposure of real portfolio data, tracked as an open issue rather than treated as settled.
+**Source:** PROGRESS.md 2026-09-26 (first preview script and fixture), 2026-10-01 (capture script); the fixtures-in-history cleanup is tracked as a GitHub issue.
+
 ## Issues classified on two dimensions — `type:` labels and phase milestones — with the value lists living in GitHub
 **Date:** 2026-09-29
 **Chose:** Every issue carries exactly one `type:` label (what kind of work it is) and exactly one milestone (which phase of the project it belongs to). `type:` is a set of GitHub labels; the phase is a set of GitHub milestones. **The values and their meaning live in GitHub, not here** — each label and milestone has its own description, readable with `gh label list` and `gh api repos/{owner}/{repo}/milestones`. The rule itself (one `type:` label and one milestone per issue, both passed at creation) lives in CLAUDE.md's "Roadmap" section.

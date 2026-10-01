@@ -848,3 +848,43 @@ Cuarto insight narrado de Fase 2 (después de sector_exposure, overlap y concent
 
 - Cerrados: #5 (Narrate asset class split).
 - Creados: #22 (Diseñar un mecanismo de follow-up/chat para los breakdowns de insights — bloquea narrar la mitad "backup" de asset_class, y potencialmente otros insights futuros con el mismo patrón de dato de respaldo), #23 (Segunda vuelta de refinamiento: prompt del headline de asset_class, misma metodología que #18/#19/#20 — wording sin ajustar, y el fixture congelado solo ejercita un portafolio casi 100% equity, sin un caso real de composición mixta bonos/preferentes).
+
+
+## 2026-10-01 — Script de captura del /analyze completo
+
+### Purpose
+
+Guardar la respuesta completa de `POST /analyze` contra un portafolio real como archivo, para armar fixtures de narración recortando de ahí en vez de volver a correr la app cada vez. Hasta ahora cada fixture (`tests/fixtures/*_narration.py`) era un recorte hecho a mano de una corrida puntual, y la corrida entera no quedaba guardada en ningún lado.
+
+### Input
+
+Ruta opcional a un CSV de portafolio (`ticker`, `quantity`). Sin argumento usa `data/Portfolio Thunderhound - Portafolio.csv`.
+
+### Output
+
+`data/captures/<nombre del CSV>.json`: la respuesta de `/analyze` tal cual, sin recortar ni reformatear (solo indentada). Incluye la clave `narration`, o sea las respuestas de Ollama de esa corrida.
+
+### Logic
+
+1. `scripts/capture_analyze.py` levanta uvicorn en el mismo puerto que `scripts/smoke_test.py` y reutiliza de ahí `_wait_for_health` y `_post_analyze`.
+2. Sube el CSV, guarda el JSON de respuesta y baja el servidor.
+3. A diferencia del cache de `.cache/` (datos crudos de yfinance, pensado para la app real), esto guarda el resultado ya calculado de las métricas.
+
+### Important assumptions
+
+- Pega contra el servidor real (yfinance si el cache está frío, y Ollama): una recaptura pisa el archivo y genera un snapshot nuevo, no reproduce el anterior (la narración de Ollama no es determinística).
+- `data/captures/` está en `.gitignore`: el JSON es la salida completa para un portafolio real y no se commitea. Los fixtures congelados de `tests/fixtures/`, que son recortes de ese mismo portafolio, sí están en el repo desde antes (ver #24). El CSV de origen sigue ignorado por `data/*.csv`.
+
+### Location
+
+- `scripts/capture_analyze.py` (nuevo)
+- `data/captures/Portfolio Thunderhound - Portafolio.json` (generado localmente el 2026-10-01, ignorado por git, no forma parte del repo)
+- `.gitignore` (`data/captures/`)
+
+### Tests
+
+- Sin tests automáticos. Se corrió una vez contra el portafolio Thunderhound: el JSON salió con todas las claves esperadas, `metrics_status.valuation.available: true` y `excluded_etfs` vacío.
+
+### Issues
+
+- Creados: #24 (sacar los fixtures con datos de portafolio real del historial de git antes de pasar el repo a público).
