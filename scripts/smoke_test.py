@@ -117,7 +117,7 @@ def _run_checks(response: dict) -> None:
     if excluded:
         print(f"  WARNING: {len(excluded)} ETF(s) excluded (non-fatal): {excluded}")
 
-    for insight in ("sector_exposure", "overlap", "concentration"):
+    for insight in ("sector_exposure", "overlap", "concentration", "asset_class"):
         narration = response["narration"][insight]
         if not narration["available"]:
             print(f"  WARNING: LLM narration unavailable for {insight!r} (non-fatal): {narration['summary']}")
