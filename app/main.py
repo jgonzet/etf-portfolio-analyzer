@@ -13,7 +13,7 @@ from app.parser.portfolio_parser import (
 from app.metrics import build_context, run_all
 from app.narration import run_narrations
 from app.services.runs_log import log_run
-from app.types import AnalyzeResponse
+from app.types import AnalyzeResponse, LLMAnalysis
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -59,9 +59,17 @@ async def analyze_portfolio(
             **enriched,
             "excluded_etfs": ctx["excluded"],
             "metrics_status": metrics_status,
-            "narration": narration,
+            "narration": _without_prompts(narration),
         },
     )
+
+
+def _without_prompts(narration: dict[str, LLMAnalysis]) -> dict[str, LLMAnalysis]:
+    """Drops each narration's `prompt`: it belongs in the runs log, not in the response."""
+    return {
+        insight: cast(LLMAnalysis, {k: v for k, v in analysis.items() if k != "prompt"})
+        for insight, analysis in narration.items()
+    }
 
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

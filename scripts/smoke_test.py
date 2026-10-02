@@ -121,9 +121,8 @@ def _run_checks(response: dict) -> None:
 
     for insight in ("sector_exposure", "overlap", "concentration", "asset_class", "valuation"):
         narration = response["narration"][insight]
-        if narration["available"]:
-            _check("prompt" in narration, f"Narration for {insight!r} is available but carries no prompt")
-        else:
+        _check("prompt" not in narration, f"Narration for {insight!r} carries its prompt in the response")
+        if not narration["available"]:
             _check("error" in narration, f"Narration for {insight!r} is unavailable but carries no error category")
             print(f"  WARNING: LLM narration unavailable for {insight!r} (non-fatal): {narration['error']} — {narration['summary']}")
 
@@ -142,9 +141,11 @@ def _check_runs_log(path: Path, response: dict) -> None:
     )
     for insight, analysis in response["narration"].items():
         _check(
-            logged[insight]["prompt"] == analysis.get("prompt"),
-            f"Logged prompt for {insight!r} differs from the one in the response",
+            logged[insight]["available"] == analysis["available"],
+            f"Logged availability for {insight!r} differs from the one in the response",
         )
+        if analysis["available"]:
+            _check(logged[insight]["prompt"], f"Run log has no prompt for the available insight {insight!r}")
 
 
 def main() -> int:

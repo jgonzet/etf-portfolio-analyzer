@@ -80,7 +80,8 @@ class LLMAnalysis(TypedDict):
     """Only present when `available` is False."""
     prompt: NotRequired[str]
     """The exact text sent to Ollama. Absent when no prompt was built
-    (`no_data`, `narrator_error`)."""
+    (`no_data`, `narrator_error`). Goes to the runs log; `/analyze` removes it
+    from the response."""
 
 
 class RunPair(TypedDict):

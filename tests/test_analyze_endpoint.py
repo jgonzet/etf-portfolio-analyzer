@@ -20,6 +20,10 @@ NARRATION: dict[str, LLMAnalysis] = {
     "overlap": {"summary": "fine", "available": True, "prompt": "the overlap prompt"},
     "valuation": {"summary": "nothing", "available": False, "error": "no_data"},
 }
+NARRATION_WITHOUT_PROMPTS: dict[str, LLMAnalysis] = {
+    "overlap": {"summary": "fine", "available": True},
+    "valuation": {"summary": "nothing", "available": False, "error": "no_data"},
+}
 
 
 def upload(content: bytes = CSV, name: str = "portfolio.csv") -> UploadFile:
@@ -33,12 +37,13 @@ def fake_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "run_narrations", lambda enriched: NARRATION)
 
 
-def test_analyze_returns_the_narration_with_prompts_and_logs_the_run(
+def test_analyze_returns_the_narration_without_prompts_and_logs_the_run_with_them(
     fake_pipeline: None, isolated_runs_log: Path
 ) -> None:
     response: Any = asyncio.run(main.analyze_portfolio(upload()))
 
-    assert response["narration"] == NARRATION
+    assert response["narration"] == NARRATION_WITHOUT_PROMPTS
+    assert NARRATION["overlap"]["prompt"] == "the overlap prompt"  # the shared dict is left intact
 
     (line,) = isolated_runs_log.read_text(encoding="utf-8").splitlines()
     record = json.loads(line)
@@ -58,7 +63,7 @@ def test_analyze_still_responds_when_the_runs_log_cannot_be_written(
 
     response: Any = asyncio.run(main.analyze_portfolio(upload()))
 
-    assert response["narration"] == NARRATION
+    assert response["narration"] == NARRATION_WITHOUT_PROMPTS
 
 
 def test_analyze_logs_nothing_for_a_rejected_upload(fake_pipeline: None, isolated_runs_log: Path) -> None:
