@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end smoke test for POST /analyze.
 
-Starts the real app (uvicorn), uploads `data/sample.csv`, checks the
-response has the full expected shape and a few sanity-checked values, then
-tears the server down. Hits real yfinance/Ollama — no mocks — since the
+Starts the real app (uvicorn), uploads the testing portfolio (the richer
+local one when present, else `data/sample.csv`), checks the response has the
+full expected shape and a few sanity-checked values, then tears the server
+down. Hits real yfinance/Ollama — no mocks — since the
 point is to catch pipeline regressions that unit tests, which mock the
 fetch layer, wouldn't.
 
@@ -27,8 +28,10 @@ PORT = 8931
 BASE_URL = f"http://{HOST}:{PORT}"
 REPO_ROOT = Path(__file__).parent.parent
 SAMPLE_CSV = REPO_ROOT / "data" / "sample.csv"
+# Real portfolio, git-ignored (`data/*.csv`), so it only exists on this machine.
+STRESS_CSV = REPO_ROOT / "data" / "Portfolio Thunderhound - Portafolio.csv"
 STARTUP_TIMEOUT_SECONDS = 20.0
-REQUEST_TIMEOUT_SECONDS = 120.0  # first run has to hit yfinance for every holding, uncached
+REQUEST_TIMEOUT_SECONDS = 300.0  # first run has to hit yfinance for every holding, uncached
 
 EXPECTED_RESPONSE_KEYS = {
     "sectors",
@@ -93,6 +96,11 @@ def _check(condition: bool, message: str) -> None:
         raise SmokeTestFailure(message)
 
 
+def _pick_csv() -> Path:
+    """Returns the richer local portfolio if present, else the committed sample."""
+    return STRESS_CSV if STRESS_CSV.exists() else SAMPLE_CSV
+
+
 def _run_checks(response: dict) -> None:
     missing_keys = EXPECTED_RESPONSE_KEYS - response.keys()
     _check(not missing_keys, f"Response is missing expected keys: {missing_keys}")
@@ -112,7 +120,7 @@ def _run_checks(response: dict) -> None:
     portfolio_asset_class = response["asset_class"]["portfolio"]
     _check(
         portfolio_asset_class["stock_pct"] > 50.0,
-        f"VOO+QQQ are equity ETFs, expected mostly stock_pct, got {portfolio_asset_class}",
+        f"The testing portfolios are equity-heavy, expected mostly stock_pct, got {portfolio_asset_class}",
     )
 
     excluded = response["excluded_etfs"]
@@ -149,7 +157,8 @@ def _check_runs_log(path: Path, response: dict) -> None:
 
 
 def main() -> int:
-    _check(SAMPLE_CSV.exists(), f"Sample CSV not found at {SAMPLE_CSV}")
+    csv_path = _pick_csv()
+    _check(csv_path.exists(), f"Sample CSV not found at {csv_path}")
 
     print(f"Starting server on {BASE_URL} ...")
     # Own runs log file so smoke runs don't pollute the real data/captures/runs.jsonl.
@@ -170,8 +179,8 @@ def main() -> int:
     failure: SmokeTestFailure | None = None
     try:
         _wait_for_health()
-        print(f"Server up. POSTing {SAMPLE_CSV.name} to /analyze ...")
-        response = _post_analyze(SAMPLE_CSV)
+        print(f"Server up. POSTing {csv_path.name} to /analyze ...")
+        response = _post_analyze(csv_path)
         _run_checks(response)
         _check_runs_log(runs_log, response)
     except SmokeTestFailure as e:
