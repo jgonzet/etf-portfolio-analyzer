@@ -12,6 +12,7 @@ from app.parser.portfolio_parser import (
 
 from app.metrics import build_context, run_all
 from app.narration import run_narrations
+from app.services.runs_log import log_run
 from app.types import AnalyzeResponse
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -50,6 +51,7 @@ async def analyze_portfolio(
     enriched, metrics_status = run_all(ctx)
 
     narration = await run_in_threadpool(run_narrations, enriched)
+    await run_in_threadpool(log_run, narration, "analyze", file.filename)
 
     return cast(
         AnalyzeResponse,

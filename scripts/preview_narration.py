@@ -12,10 +12,14 @@ No assertions — LLM output isn't scored automatically yet (see
 docs/DECISIONS.md); swapping the final print()s for a check later doesn't
 require restructuring anything else in this file.
 
-Usage: uv run python scripts/preview_narration.py <insight>
-  e.g. uv run python scripts/preview_narration.py sector_exposure
+Each run is also appended to the runs log (see app/services/runs_log.py), so
+prompt/answer pairs from different versions of a prompt can be compared later.
+
+Usage: uv run python scripts/preview_narration.py <insight> [--label "note"]
+  e.g. uv run python scripts/preview_narration.py sector_exposure --label "prompt v2"
 """
 
+import argparse
 import importlib
 import sys
 from pathlib import Path
@@ -25,11 +29,12 @@ sys.path.insert(0, str(REPO_ROOT))
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"Usage: uv run python {Path(__file__).name} <insight>", file=sys.stderr)
-        return 1
+    parser = argparse.ArgumentParser(description="Preview one insight's narration prompt + Ollama response.")
+    parser.add_argument("insight")
+    parser.add_argument("--label", default=None, help="free-text note stored with the run in the runs log")
+    args = parser.parse_args()
 
-    insight = sys.argv[1]
+    insight = args.insight
 
     try:
         narration_module = importlib.import_module(f"app.narration.{insight}")
@@ -44,6 +49,7 @@ def main() -> int:
         return 1
 
     from app.services.llm import generate_narration
+    from app.services.runs_log import log_run
 
     prompt = narration_module.build_prompt(fixture_module.ENRICHED)
     print("--- PROMPT ---")
@@ -53,6 +59,8 @@ def main() -> int:
     print("\n--- RESPONSE ---")
     print(f"available: {result['available']}")
     print(result["summary"])
+
+    log_run({insight: result}, "preview", f"tests/fixtures/{insight}_narration.py", args.label)
     return 0
 
 

@@ -12,8 +12,10 @@ Usage: uv run python scripts/smoke_test.py
 
 import json
 import mimetypes
+import os
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -126,16 +128,38 @@ def _run_checks(response: dict) -> None:
             print(f"  WARNING: LLM narration unavailable for {insight!r} (non-fatal): {narration['error']} — {narration['summary']}")
 
 
+def _check_runs_log(path: Path, response: dict) -> None:
+    _check(path.exists(), f"/analyze did not write the runs log at {path}")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    _check(len(lines) == 1, f"Expected exactly 1 runs log line after one request, got {len(lines)}")
+
+    record = json.loads(lines[0])
+    _check(record["source"] == "analyze", f"Unexpected run source: {record['source']!r}")
+    logged = {pair["insight"]: pair for pair in record["pairs"]}
+    _check(
+        logged.keys() == response["narration"].keys(),
+        f"Runs log insights {set(logged)} differ from response narration {set(response['narration'])}",
+    )
+    for insight, analysis in response["narration"].items():
+        _check(
+            logged[insight]["prompt"] == analysis.get("prompt"),
+            f"Logged prompt for {insight!r} differs from the one in the response",
+        )
+
+
 def main() -> int:
     _check(SAMPLE_CSV.exists(), f"Sample CSV not found at {SAMPLE_CSV}")
 
     print(f"Starting server on {BASE_URL} ...")
+    # Own runs log file so smoke runs don't pollute the real data/captures/runs.jsonl.
+    runs_log = Path(tempfile.mkdtemp()) / "runs.jsonl"
     server = subprocess.Popen(
         [
             "uv", "run", "uvicorn", "app.main:app",
             "--host", HOST, "--port", str(PORT),
         ],
         cwd=REPO_ROOT,
+        env={**os.environ, "RUNS_LOG_PATH": str(runs_log)},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -147,6 +171,7 @@ def main() -> int:
         print(f"Server up. POSTing {SAMPLE_CSV.name} to /analyze ...")
         response = _post_analyze(SAMPLE_CSV)
         _run_checks(response)
+        _check_runs_log(runs_log, response)
     except SmokeTestFailure as e:
         failure = e
     finally:

@@ -83,6 +83,44 @@ class LLMAnalysis(TypedDict):
     (`no_data`, `narrator_error`)."""
 
 
+class RunPair(TypedDict):
+    """One insight's prompt and the model's answer, inside a `RunRecord`."""
+
+    insight: str
+    """Name of the narrated insight (e.g. `"overlap"`), not the answer."""
+    prompt: str | None
+    """Exact text sent to Ollama; `None` when no prompt was built."""
+    summary: str
+    """The model's answer, or the placeholder text when it failed."""
+    available: bool
+    error: NarrationError | None
+    """`None` when `available` is True."""
+
+
+class RunRecord(TypedDict):
+    """One line of the runs log (`app/services/runs_log.py`): a single run."""
+
+    timestamp: str
+    """UTC, ISO 8601."""
+    source: Literal["analyze", "preview"]
+    """`analyze`: a full `/analyze` request (5 pairs). `preview`: a single
+    insight run through `scripts/preview_narration.py` (1 pair)."""
+    input: str | None
+    """Uploaded CSV filename (`analyze`) or fixture path (`preview`)."""
+    commit: str | None
+    """Short git hash of HEAD; `None` when git isn't available."""
+    dirty: bool | None
+    """Whether the working tree had uncommitted changes; `None` without git."""
+    diff: str | None
+    """`git diff HEAD` when `dirty` — with `commit`, enough to reproduce the
+    code that ran. Untracked files are not in it."""
+    model: str
+    """Ollama model name used for the run."""
+    label: str | None
+    """Free-text note; only set by `scripts/preview_narration.py --label`."""
+    pairs: list[RunPair]
+
+
 class ExcludedETF(TypedDict):
     ticker: str
     reason: Literal["not_found", "fetch_error"]

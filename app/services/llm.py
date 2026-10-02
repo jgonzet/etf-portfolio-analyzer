@@ -12,6 +12,11 @@ DEFAULT_OLLAMA_MODEL = "llama3.1"
 OLLAMA_TIMEOUT_SECONDS = 30.0
 
 
+def get_ollama_model() -> str:
+    """Return the Ollama model name from `OLLAMA_MODEL`, or the default."""
+    return os.environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+
+
 def generate_narration(prompt: str) -> LLMAnalysis:
     """Sends `prompt` to Ollama and returns the result, isolating any
     failure (connection, timeout, model error) behind `available: False`.
@@ -22,7 +27,7 @@ def generate_narration(prompt: str) -> LLMAnalysis:
     underlying exception message goes to the log only.
     """
     host = os.environ.get("OLLAMA_HOST", DEFAULT_OLLAMA_HOST)
-    model = os.environ.get("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+    model = get_ollama_model()
 
     try:
         client = ollama.Client(host=host, timeout=OLLAMA_TIMEOUT_SECONDS)
