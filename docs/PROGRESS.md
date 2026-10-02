@@ -2,19 +2,16 @@
 
 ## Next
 
-Resolver los casos en que `/analyze` entrega datos degradados sin avisarlo,
-que dejó la revisión de caminos de fallo del 2026-10-01. Primero #29: decidir
-cómo informa la respuesta que los datos salieron degradados (ETFs omitidos en
-silencio por `_fetch_by_etf`, caché vencida servida sin avisar, 502 genérico
-sin los motivos de `excluded_etfs`), registrar la decisión en
-`docs/DECISIONS.md` y aplicarla a los tres casos con tests; el mismo formato
-es la base de #17 (narrar los ETFs excluidos). Después #30: distinguir un
-sector "Unknown" por falla de consulta de uno que yfinance simplemente no
-tiene. La validación end-to-end de los 5 insights (#21) queda para después;
-cuando se retome, `data/captures/runs.jsonl` ya guarda el prompt y la
-respuesta de cada corrida.
+Primero #31: terminar la revisión de simplificación de la app. El plan vive en
+`docs/SLIMMING_REVIEW_PLAN.md` (etapas 1 a 6 ya recorridas, con candidatos a
+recortar y cosas a verificar anotados); falta la etapa 7, repasar los issues
+abiertos contra todo lo encontrado, y después ejecutar de a una cosa los
+recortes acordados. Después #32: Ollama trunca sin avisar el prompt de
+concentración (~10 mil tokens contra un contexto de 4096); se analiza por
+separado y condiciona lo que se juzgue en #20 y #21. Lo que dejó la revisión
+de caminos de fallo del 2026-10-01 (#29, #30) queda a continuación.
 
-Synced at: 5236dc0
+Synced at: acc864a
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -249,3 +246,50 @@ Poder (a) distinguir por qué falla cada narración y (b) comparar prompts y res
 
 - Cerrados: ninguno.
 - Creados: #26 (privacidad del log en un deploy multiusuario), #27 (crecimiento y persistencia del log), #28 (contenerizar la app completa), #29 (reportar datos degradados en `/analyze`), #30 (sector "Unknown" ambiguo).
+
+
+## 2026-10-02 — La respuesta de /analyze deja de incluir el prompt de cada narración; el smoke test usa el portfolio local más rico
+
+### Purpose
+
+El prompt exacto de cada narración viajaba en la respuesta HTTP de `/analyze` (el de `concentration` pesa unos 27 KB), así que el navegador recibía los cinco prompts, que contienen el portfolio subido, sin que nadie los usara. Ese campo se había agregado el 2026-10-01 para poder comparar prompt y respuesta entre corridas, pero ese trabajo ya lo hace el log de corridas. Además, el smoke test subía `data/sample.csv` (VOO y QQQ), muy chico para estresar la app.
+
+### Input
+
+- `/analyze`: sin cambios (un CSV con `ticker` y `quantity`).
+- Smoke test: el portfolio local `data/Portfolio Thunderhound - Portafolio.csv` (15 ETFs de un solo país, unos 150 holdings) si existe en la máquina; si no, `data/sample.csv`.
+
+### Output
+
+- `narration.<insight>` de la respuesta ya no trae `prompt`; sigue trayendo `summary`, `available` y, si falló, `error`.
+- El log de corridas (`runs.jsonl`) no cambia: sigue guardando el prompt de cada insight.
+- `prompt` sigue siendo un campo opcional de `LLMAnalysis` dentro de la app; solo se quita al responder.
+
+### Logic
+
+1. `generate_narration` y los narradores siguen devolviendo el prompt dentro de `LLMAnalysis`, sin cambios.
+2. `/analyze` le pasa a `log_run` el diccionario completo, con prompts: el log lee el prompt de la memoria, no de la respuesta HTTP (se verificó antes de tocar nada).
+3. Antes de responder, `_without_prompts` arma un diccionario nuevo sin ese campo; el original queda intacto.
+4. El smoke test elige el CSV con `_pick_csv`, exige que la respuesta no traiga prompts y que el log tenga un prompt por cada insight disponible, con la misma disponibilidad que la respuesta. Antes comparaba el prompt de la respuesta con el del log.
+
+### Important assumptions
+
+- Nada del frontend actual lee `prompt` (se buscó en `app/static/`).
+- `scripts/capture_analyze.py` guarda la respuesta tal cual, así que las capturas nuevas ya no traen prompts; los de esas corridas quedan en `runs.jsonl`. Las capturas viejas no se tocaron.
+- El prompt que guarda el log es el que se armó, no necesariamente lo que el modelo vio: el de `concentration` (~10k tokens) supera el contexto de 4096 que Ollama usa por defecto y se trunca sin aviso (#32).
+- El smoke test con el portfolio rico se corrió con el caché de yfinance ya lleno (15,8 s). No se probó con el caché frío, que es para lo que se subió el timeout de 120 s a 300 s.
+- Ese portfolio tiene 0% de overlap (ETFs de países distintos). `data/sample.csv` es el que ejercita overlap con holdings compartidos y ya no es el que corre por defecto; el script no chequea un valor de overlap, así que no falla.
+- El portfolio rico está ignorado por git (`data/*.csv`), así que en un clon nuevo el smoke test cae a `data/sample.csv`.
+
+### Location
+
+- `app/main.py` (`_without_prompts`, llamada en `analyze_portfolio`)
+- `app/types.py` (docstring de `LLMAnalysis.prompt`)
+- `tests/test_analyze_endpoint.py` (dos tests existentes ajustados a la nueva forma)
+- `scripts/smoke_test.py` (`STRESS_CSV`, `_pick_csv`, `REQUEST_TIMEOUT_SECONDS`, `_run_checks`, `_check_runs_log`)
+- Commits: `b838dcb` (la respuesta sin prompts), `d00d0cd` (smoke test). La nota en `docs/DECISIONS.md` y el cambio en `README.md` van en `8defc91`.
+
+### Tests
+
+- `uv run pytest` → 140 verdes; `uv run mypy` sin errores. No se agregaron tests: se ajustaron los dos de `test_analyze_endpoint.py` que esperaban el prompt en la respuesta (ahora comprueban que no está, que el log sí lo tiene y que el diccionario compartido no se muta).
+- `scripts/smoke_test.py` completo, con Ollama y yfinance reales, con `data/sample.csv` y con el portfolio rico: salió con código 0 las dos veces.
