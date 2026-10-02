@@ -36,8 +36,12 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
   classes, equity holdings, fund operations). Gain: ~100 lines, and #29 (report
   stale cache served) becomes a change in one place instead of five. Risk: low,
   `tests/test_market_data.py` pins the behavior. Decision: pending.
-- **B. Parser: fix or drop the dead `isnull()` check.** After `.astype(str)` an
-  empty value becomes the text `"nan"`, so the check can never fire. Decision: pending.
+- **B. [RETRACTED 2026-10-02] Parser `isnull()` check.** I claimed it could
+  never fire because `.astype(str)` turns an empty value into the text
+  `"nan"`. Wrong for this project's pandas (3.0.2, `pyproject.toml`): there
+  `astype(str)` keeps the missing value, the check fires and a blank ticker
+  gets a 400 (verified by running it). It would only be dead on pandas 2. Keep
+  it. Replaced by the verified parser gaps below.
 
 ### Keep (worth recording why)
 - `not_found` vs `fetch_error` classifier: real value, found by a real failure.
@@ -60,8 +64,18 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
 - **`fetch_equity_holdings` does `1 / float(...)`** outside the `try`: a ratio
   of 0 would raise `ZeroDivisionError` unclassified (then be swallowed by
   `_fetch_by_etf`). Not checked.
-- **Parser gaps:** negative or zero quantities, empty CSV, blank ticker rows.
-  Which of these are worth a 400 and which are fine to let through?
+- **Parser gaps, VERIFIED 2026-10-02 by running `parse_portfolio`:**
+  - empty file → `EmptyDataError` (not an `HTTPException`): a 500, not a 400.
+  - binary / non-UTF-8 file → `UnicodeDecodeError`: same, a 500.
+  - header only → `[]`; `/analyze` then answers 502 "no holdings for any
+    ETF", which is a misleading message for an empty upload.
+  - blank `quantity` → accepted as `NaN`. It would flow through every
+    calculation and, most likely, fail at the end when the response is
+    serialized (Starlette refuses NaN in JSON): a 500. Not tested end to end.
+  - negative or zero `quantity` → accepted as is.
+  - duplicated ticker → accepted (and handled downstream, see 2026-09-15).
+  - blank ticker → correctly rejected with 400.
+  Which of these deserve a clean 400 is a small decision for later.
 - **Cache config is read at import time** and `CACHE_ENABLED` is checked ten
   times across the five getters (goes away with candidate A, if taken).
 - **Five cache files vs one.** Is there a reason beyond convenience?
@@ -219,7 +233,191 @@ done as slimming.
 
 ## 5. Output: main.py, types.py, runs_log, frontend [OPEN]
 
+Read in full on 2026-10-02: `main.py`, `types.py`, `runs_log.py`,
+`static/app.js` and `static/index.html`.
+
+### Known and accepted: the current UI is stale (no action)
+The frontend is a placeholder that will be rebuilt from scratch (#16), so this
+is not to be fixed or raised again. Kept here only because it explains why the
+UI consumes almost nothing.
+- **The web UI has been broken since 2026-09-26.** `app.js:186` calls
+  `renderAnalysis(data.analysis)`, but the 2026-09-26 narration rebuild
+  replaced `analysis` with `narration` in the response (commit `659957b`);
+  `app.js` was last touched on 2026-08-31. `analysis` is `undefined`, so
+  `renderAnalysis` throws on `analysis.available`, the `catch` shows "No se
+  pudo contactar la API: ..." and `results.hidden` is never cleared: the user
+  sees an error after every successful analysis. Found by reading the code;
+  not reproduced in a browser. #16 describes what the UI doesn't show yet but
+  doesn't mention that it fails outright.
+
+### What the frontend actually consumes
+- Only `sectors` (sector, percent, total_exposure, keys of exposure_by_etf)
+  and the (broken) analysis. Nothing else in the response is read by any
+  consumer except the narrators. So every field outside `sectors` is, today,
+  computed for #16 and for narration only. This is why candidate D
+  (`expense_ratio`) and C (valuation extras) can't be judged by "does the UI
+  use it": the UI uses nothing yet.
+
+### Cut candidates
+- **J. Simplify the runs log.** `runs_log.py` is 134 lines (+215 of tests) and
+  makes three git calls per request to store `commit`, `dirty`, `diff` and
+  `untracked`. The exact prompt is already in each line, so `diff` and
+  `untracked` mostly tell us how the prompt was built, which the prompt text
+  already says; they matter only for non-prompt code changes (e.g. metrics).
+  Keeping `commit` + `dirty` and dropping `diff`/`untracked` would remove ~35
+  lines, two fields on `GitState`, and the untracked-files decision of
+  2026-10-01 would be superseded. Cost: a dirty run could no longer be
+  reproduced exactly. Leaning towards keeping it as is unless it hurts; it was
+  just built for a stated purpose. Decision: pending.
+- **K. Duplicate types in `types.py`.** `AssetClassPortfolio` and
+  `AssetClassRaw` have identical fields; so do `ValuationWeighted` and
+  `EquityHoldingsRaw`. Small. Also, about 70 lines of `types.py` belong to
+  what C and D would remove (`Valuation*`, `ExpenseRatio*`, `FundOperationsRaw`,
+  pb/ps/pcf). Decision: pending, follows C/D.
+
+### Things to verify before concluding anything
+- **`build_context` runs on the event loop.** `analyze_portfolio` is `async`
+  and only the narrations and `log_run` go through `run_in_threadpool`, but
+  `build_context` (all the yfinance calls and the 0.2 s sleeps, minutes on a
+  cold cache) runs directly inside it. While it runs, `/health`, the static
+  files and any other request wait. The 2026-09-01 decision moved the LLM off
+  the loop for exactly this reason; the slower part wasn't moved. Fine for a
+  single local user; a real problem for a deploy (#8, #13, #28).
+- **Coupled to the item above: the cache is not thread-safe.** The natural fix
+  for `build_context` blocking the loop is `run_in_threadpool`, but
+  `JsonFileCache` (module-level singletons in `market_data.py`) has no lock:
+  two threads calling `set` at once can lose each other's entries, or hit
+  "dictionary changed size during iteration" while one is writing the file.
+  Today it is safe only because everything runs on one thread. Decide both
+  together, not one by one.
+- **The runs log can store a secret.** `diff` is `git diff HEAD`, so a tracked
+  file edited with, say, a key pasted while testing is written in plain text to
+  `runs.jsonl` (git-ignored, confirmed, but a plain file). The 2026-10-01
+  decision refused to store untracked contents for that same reason; tracked
+  diffs carry a smaller version of the same risk. Supports candidate J.
+- **No upload limits.** No maximum file size or row count before pandas
+  parses the CSV, and each distinct ticker triggers several yfinance calls.
+  Probably fine locally; worth deciding before a public deploy.
+- **The 502 detail and `metrics_status.reason` expose raw exception text**
+  (already noted in stages 1 and 3); this contradicts the rule used for
+  narration. Same family as #29.
+- **`types.py` output types are documentation, not checks.** Metrics return
+  plain `dict` and `main.py` ends in `cast(AnalyzeResponse, ...)`, so
+  `OverlapResult`, `ValuationResult` etc. are never verified against what
+  is built; they are used as annotations by the narrators and by mypy only
+  inside each metric for the inner lists. Still useful as the written spec
+  of the response; just not a safety net.
+- **Frontend text is Spanish, `<html lang="es">`**, while README and code are
+  English. Deliberate (UI) but worth recording.
+
 ## 6. Periphery: scripts, tests, CI, Dockerfile, docs [OPEN]
+
+Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
+`.gitignore`, the issue templates, the shape of `tests/`, and the structure of
+`docs/`.
+
+### Finding that affects #32 (verified by running it)
+- **The hand-cut narration fixtures don't produce the prompt production
+  sends.** Prompt size built from each fixture vs from the full captured
+  response: concentration **2,560 vs 27,138 chars**, sector_exposure 1,982 vs
+  2,843; overlap, asset_class and valuation are identical. So the manual
+  previews of the concentration prompt (`scripts/preview_narration.py`) ran on
+  a ~900-token slice that fits Ollama's 4096 context, while `/analyze` sends the
+  ~10k-token one that gets truncated. That is why the truncation never showed
+  up while refining the prompt by hand. Worth adding to #32.
+
+### Cut candidates
+- **L. Fixtures: NOT removed; add a realistic-size path next to them.**
+  (First version of this candidate said "drop the fixtures layer"; the user
+  asked for the original purpose and I corrected it after checking.)
+  Original purpose, from the fixture headers and DECISIONS 2026-10-01:
+  (1) a frozen input, so the only thing changing between two previews is the
+  prompt and not live yfinance data; (2) the rows were **deliberately chosen by
+  hand to exercise each branch of the prompt** (e.g. concentration: NVDA/AAPL
+  "high", AMZN "moderate" portfolio-wide but "high" in its sector, two
+  "normal" rows for contrast; 5 of the 150 real holdings). That second point is
+  test-case design, not an accident, and a capture can't replace it.
+  What's missing is the opposite case: nothing previews the prompt at the size
+  `/analyze` really sends (see #32). So: keep small branch-exercising inputs,
+  and let `preview_narration.py` also take a full capture. Also, CLAUDE.md
+  says fixture data must be synthetic or anonymized, and these are trimmed real
+  data (see #24): the long-term form of the small inputs is synthetic ones
+  that can be committed and exist on a fresh clone. Decision: agreed in
+  direction 2026-10-02; details (synthetic fixtures, preview flag, new
+  DECISIONS entry) not done.
+- **M. PROGRESS.md: archive the old entries, keep the last N.** The cost: the
+  file is 84 KB / 1,001 lines / 23 entries (about 36k tokens just for its first
+  584 lines; my first read was truncated at the 25k-token cap and needed a
+  second read) and the global CLAUDE.md makes every session read all of it.
+  Direction agreed 2026-10-02: do not lose the log. Move the older entries to
+  a separate archive file that sessions are not told to read, and leave the
+  last N entries (plus `## Next`) in `docs/PROGRESS.md` so a session has the
+  recent context. Moving is not rewriting an entry, but the contract lives in
+  the user's global CLAUDE.md ("Documentation structure": one chronological
+  log) and has to be updated there. Open details: value of N (the last 5
+  entries span 2026-09-30 to 2026-10-01), archive file name and location,
+  who/what triggers the next roll-over, and whether the "undocumented work
+  check" (which reads the last entry's date) keeps working unchanged (it
+  should).
+  DONE 2026-10-02: 18 entries moved verbatim to `docs/PROGRESS_ARCHIVE.md`,
+  5 kept (N = 5, roll-over above 8), pointer under `## Next`, verified that
+  the two files rebuild the old one exactly; decision recorded in
+  DECISIONS.md. Still pending: update the global CLAUDE.md "Documentation
+  structure" and `/close-feature` (user's files, not touched), and the
+  roll-over stays manual until then.
+- **N. `docs/Diagrama Arquitectura.dc.html` is stale.** Last changed 2026-08-18;
+  it has zero mentions of metrics, narration, Ollama or the registry (one of
+  "cache"). It describes the app before everything built since. Delete or
+  regenerate. Agreed 2026-10-02 in principle; deleting is destructive, so
+  ask again right before doing it.
+- **O. `docs/INSIGHTS.md`** (799 lines): five "draft prompt" copies of prompts
+  that now live in `app/narration/*.py`, which will drift (the concentration
+  one already does not match what is sent). Keep the parts #16 needs
+  (visualization direction, data shape) and point to the code for the prompts.
+  Agreed 2026-10-02; do it after #16 so nothing it still needs is removed.
+- **P. `capture_analyze.py` reuses `smoke_test.py`'s private helpers**
+  (`_post_analyze`, `_wait_for_health`) and repeats its start-server /
+  tear-down block (~20 lines). A small shared helper, or one script with a
+  flag. Small. Agreed 2026-10-02, not done.
+- **Q. Issue templates (5 files, 66 lines)** hard-code the `type:` label list
+  that the 2026-09-29 decision says should live only in GitHub, and issues are
+  created with `gh`, where the structure is already defined in CLAUDE.md.
+  Probably unused. Agreed 2026-10-02 in principle; verify they are used at all
+  before removing.
+- **R. `.gitignore`: 232 lines, ~100 real rules**, almost all from the generic
+  Python template (Django, Celery, Scrapy, Marimo, Streamlit, PyPI...). The
+  project's own rules are the last ~10 lines. Trimming gains readability only;
+  the template also happens to protect `.env`. Low priority. Agreed 2026-10-02,
+  not done.
+
+### Done in this stage
+- **Smoke test now uploads the richer portfolio** (`data/Portfolio Thunderhound
+  - Portafolio.csv`, 15 single-country ETFs, ~150 holdings) when it exists on
+  the machine, and falls back to `data/sample.csv` otherwise (it is git-ignored,
+  so a fresh clone doesn't have it). Request timeout raised from 120 s to 300 s
+  because a cold-cache run on ~150 holdings can exceed 120 s. Trade-off to keep
+  in mind: this portfolio has 0% overlap (single-country ETFs), while
+  `sample.csv` (VOO + QQQ) is the one that actually exercises overlap; the
+  smoke checks don't assert an overlap value, so nothing fails, but the overlap
+  path is no longer exercised with real shared holdings by this script.
+
+### What stays
+- `ci.yml` (mypy + pytest on push/PR), small and doing its job.
+- `smoke_test.py` and `preview_narration.py`: each has a clear purpose.
+- Tests: 138 test functions in 14 files, about 1:1 with the code. The size
+  follows what we cut: `test_market_data.py` (candidate A),
+  `test_metrics_expense_ratio.py` and the valuation spread tests (C, D).
+
+### Things to verify before concluding anything
+- **Dockerfile:** 14 lines, no `.dockerignore` (so the whole repo, including
+  `data/` and `.cache/`, is sent to the Docker daemon as build context even
+  though only `app/` is copied), runs as root, no `HEALTHCHECK`. Already
+  covered by #14 and #28; not a slimming matter.
+- **`pyproject.toml`:** `description = "Add your description here"` is still
+  the `uv init` placeholder (relevant to the public repo, see #24 and the
+  `prep-public` checklist).
+- **Are the issue templates used?** (see Q)
+- **Does `ipython` (dev dependency) get used by anyone?** Trivial.
 
 ## 7. Open issues vs. reality [OPEN]
 
