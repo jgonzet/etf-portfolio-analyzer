@@ -152,7 +152,8 @@ def main() -> int:
 
     print(f"Starting server on {BASE_URL} ...")
     # Own runs log file so smoke runs don't pollute the real data/captures/runs.jsonl.
-    runs_log = Path(tempfile.mkdtemp()) / "runs.jsonl"
+    runs_log_dir = tempfile.TemporaryDirectory()
+    runs_log = Path(runs_log_dir.name) / "runs.jsonl"
     server = subprocess.Popen(
         [
             "uv", "run", "uvicorn", "app.main:app",
@@ -181,6 +182,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             server.kill()
             output, _ = server.communicate()
+        runs_log_dir.cleanup()
 
     if failure is not None:
         print(f"\nFAILED: {failure}")
