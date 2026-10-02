@@ -39,7 +39,17 @@ The `/analyze` endpoint calls an [Ollama](https://ollama.com) instance to genera
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL. |
 | `OLLAMA_MODEL` | `llama3.1` | Model to use for the analysis. |
 
-For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `narration.<insight>.available: false` with a fallback message instead of failing.
+For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `narration.<insight>.available: false` with a fallback message instead of failing. A narration that is unavailable also carries an `error` category (`no_data`, `llm_error`, `empty_response` or `narrator_error`); the underlying exception message is only written to the console log, never to the response. Every narration that reached Ollama also carries the exact `prompt` that was sent.
+
+### Runs log
+
+Every `POST /analyze` appends one JSON line to `data/captures/runs.jsonl` (git-ignored), so prompt/answer pairs from different versions of the code can be compared later. A line is one run: timestamp, uploaded file name, git commit (plus the diff when the working tree had uncommitted changes), model, and a list of `{insight, prompt, summary, available, error}` pairs, one per narrated insight. `scripts/preview_narration.py` appends single-insight runs to the same file, with an optional `--label`. The field-by-field format is documented on the `RunRecord` (the line) and `RunPair` (each pair) classes in `app/types.py`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `RUNS_LOG_PATH` | `data/captures/runs.jsonl` (relative to the repository root) | File the runs log is appended to. |
+
+Writing is best-effort: if it fails, a warning is logged and `/analyze` still responds. Known limitations: the prompts embed the uploaded portfolio, so the file holds real portfolio data; it is never trimmed or rotated; and inside a container the default path is ephemeral.
 
 ### Caching
 
@@ -81,7 +91,9 @@ MetricContext: holdings, weighted exposure by symbol (each with sector + P/E),
    failures per metric instead of failing the whole request)
   → run_narrations() (app/narration/registry.py — one Ollama call per
    registered insight, sequential; sector_exposure, overlap, concentration,
-   and asset class split so far)
+   asset class split and valuation)
+  → log_run() (app/services/runs_log.py — appends the run's prompt/answer
+   pairs to the runs log)
 AnalyzeResponse: {sectors, missing_sectors, overlap, overlap_by_etf, concentration,
   top_holdings_chart, asset_class, valuation, expense_ratio, excluded_etfs,
   metrics_status, narration}
