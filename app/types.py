@@ -97,8 +97,29 @@ class RunPair(TypedDict):
     """`None` when `available` is True."""
 
 
-class RunRecord(TypedDict):
-    """One line of the runs log (`app/services/runs_log.py`): a single run."""
+class GitState(TypedDict):
+    """Which version of the code ran; every field is `None` when git isn't usable."""
+
+    commit: str | None
+    """Short git hash of HEAD."""
+    dirty: bool | None
+    """Whether the working tree differed from `commit`: tracked files changed
+    or untracked files present."""
+    diff: str | None
+    """`git diff HEAD` when tracked files changed, else `None`. With `commit`
+    it reproduces the tracked code that ran."""
+    untracked: list[str] | None
+    """Paths of untracked, non-ignored files present at the time (empty list
+    when none). Only the names are stored, not the contents, so a run with
+    any of them can't be fully reproduced from the log."""
+
+
+class RunRecord(GitState):
+    """One line of the runs log (`app/services/runs_log.py`): a single run.
+
+    The code-version fields (`commit`, `dirty`, `diff`, `untracked`) are
+    documented on `GitState`.
+    """
 
     timestamp: str
     """UTC, ISO 8601."""
@@ -107,13 +128,6 @@ class RunRecord(TypedDict):
     insight run through `scripts/preview_narration.py` (1 pair)."""
     input: str | None
     """Uploaded CSV filename (`analyze`) or fixture path (`preview`)."""
-    commit: str | None
-    """Short git hash of HEAD; `None` when git isn't available."""
-    dirty: bool | None
-    """Whether the working tree had uncommitted changes; `None` without git."""
-    diff: str | None
-    """`git diff HEAD` when `dirty` — with `commit`, enough to reproduce the
-    code that ran. Untracked files are not in it."""
     model: str
     """Ollama model name used for the run."""
     label: str | None

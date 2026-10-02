@@ -1,13 +1,16 @@
 """Append-only log of narration runs, to compare prompt/answer pairs over time.
 
 One JSON object per line (JSONL), one line per run, appended to the file at
-`RUNS_LOG_PATH` (default `data/captures/runs.jsonl`, git-ignored). The shape
-of a line is `app.types.RunRecord`, whose `pairs` are `app.types.RunPair` —
-read those two classes for what each field means. Each line holds the exact prompt and the answer for every insight in
-the run, plus the git commit and (if the tree was dirty) the diff, so any
-run can be tied back to the code that produced it.
+`RUNS_LOG_PATH` (default `data/captures/runs.jsonl`, git-ignored; a relative
+path is anchored to the repository root, not the working directory). The
+shape of a line is `app.types.RunRecord`, whose `pairs` are
+`app.types.RunPair` — read those two classes for what each field means.
+Each line holds the exact prompt and the answer for every insight in the
+run, plus the code version (`app.types.GitState`), so a run can be tied back
+to the code that produced it.
 
-Written by `POST /analyze` on every request, and by
+Written by `POST /analyze` for every request that reaches the narration step
+(a rejected upload or a market-data failure leaves no line), and by
 `scripts/preview_narration.py` for single-insight runs. Writing never
 breaks the caller: a failed write only logs a warning.
 
@@ -25,12 +28,12 @@ from pathlib import Path
 from typing import Literal
 
 from app.services.llm import get_ollama_model
-from app.types import LLMAnalysis, RunPair, RunRecord
+from app.types import GitState, LLMAnalysis, RunPair, RunRecord
 
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_RUNS_LOG_PATH = REPO_ROOT / "data" / "captures" / "runs.jsonl"
+DEFAULT_RUNS_LOG_PATH = Path("data") / "captures" / "runs.jsonl"
 GIT_TIMEOUT_SECONDS = 5.0
 
 _write_lock = threading.Lock()
@@ -45,13 +48,30 @@ def log_run(
     """Append one run to the runs log; never raises, a failed write only logs a warning."""
     try:
         line = json.dumps(_build_record(narration, source, input_name, label), ensure_ascii=False)
-        path = Path(os.environ.get("RUNS_LOG_PATH", DEFAULT_RUNS_LOG_PATH))
+        path = _runs_log_path()
         with _write_lock:
             path.parent.mkdir(parents=True, exist_ok=True)
+            # A crash mid-write can leave a last line without its newline;
+            # starting on a fresh line keeps that one bad line from eating this run.
+            prefix = "\n" if _ends_mid_line(path) else ""
             with path.open("a", encoding="utf-8") as f:
-                f.write(line + "\n")
+                f.write(prefix + line + "\n")
     except Exception as e:
         logger.warning("Could not write the runs log: %s", e)
+
+
+def _runs_log_path() -> Path:
+    """Resolve `RUNS_LOG_PATH` (or the default); relative paths are anchored to the repo root."""
+    return REPO_ROOT / os.environ.get("RUNS_LOG_PATH", DEFAULT_RUNS_LOG_PATH)
+
+
+def _ends_mid_line(path: Path) -> bool:
+    """Whether `path` exists, is non-empty, and its last byte isn't a newline."""
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    with path.open("rb") as f:
+        f.seek(-1, os.SEEK_END)
+        return f.read(1) != b"\n"
 
 
 def _build_record(
@@ -60,7 +80,6 @@ def _build_record(
     input_name: str | None,
     label: str | None,
 ) -> RunRecord:
-    commit, dirty, diff = _git_state()
     pairs: list[RunPair] = [
         {
             "insight": insight,
@@ -72,28 +91,31 @@ def _build_record(
         for insight, analysis in narration.items()
     ]
     return {
+        **_git_state(),
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": source,
         "input": input_name,
-        "commit": commit,
-        "dirty": dirty,
-        "diff": diff,
         "model": get_ollama_model(),
         "label": label,
         "pairs": pairs,
     }
 
 
-def _git_state() -> tuple[str | None, bool | None, str | None]:
-    """Return (short commit, dirty, diff), all `None` when git isn't usable here."""
+def _git_state() -> GitState:
+    """Return the code version of the working tree, every field `None` when git isn't usable here."""
     commit = _git("rev-parse", "--short", "HEAD")
-    status = _git("status", "--porcelain")
-    if commit is None or status is None:
-        return None, None, None
+    diff = _git("diff", "HEAD")
+    untracked = _git("ls-files", "--others", "--exclude-standard", "-z")
+    if commit is None or diff is None or untracked is None:
+        return {"commit": None, "dirty": None, "diff": None, "untracked": None}
 
-    dirty = bool(status.strip())
-    diff = _git("diff", "HEAD") if dirty else None
-    return commit.strip(), dirty, diff
+    untracked_files = [path for path in untracked.split("\0") if path]
+    return {
+        "commit": commit.strip(),
+        "dirty": bool(diff.strip()) or bool(untracked_files),
+        "diff": diff if diff.strip() else None,
+        "untracked": untracked_files,
+    }
 
 
 def _git(*args: str) -> str | None:
