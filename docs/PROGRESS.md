@@ -2,15 +2,19 @@
 
 ## Next
 
-Validación end-to-end de los 5 insights narrados juntos (issue #21): correr
-`/analyze` real con los 5 narradores a la vez sobre un mismo portafolio, medir
-la latencia real de las 5 llamadas secuenciales a Ollama y leer las 5
-narraciones juntas para detectar redundancias o contradicciones entre
-insights que comparten datos. Cada narración se validó hasta ahora por
-separado contra su fixture; `scripts/capture_analyze.py` ya deja la respuesta
-completa en `data/captures/` para revisarla.
+Resolver los casos en que `/analyze` entrega datos degradados sin avisarlo,
+que dejó la revisión de caminos de fallo del 2026-10-01. Primero #29: decidir
+cómo informa la respuesta que los datos salieron degradados (ETFs omitidos en
+silencio por `_fetch_by_etf`, caché vencida servida sin avisar, 502 genérico
+sin los motivos de `excluded_etfs`), registrar la decisión en
+`docs/DECISIONS.md` y aplicarla a los tres casos con tests; el mismo formato
+es la base de #17 (narrar los ETFs excluidos). Después #30: distinguir un
+sector "Unknown" por falla de consulta de uno que yfinance simplemente no
+tiene. La validación end-to-end de los 5 insights (#21) queda para después;
+cuando se retome, `data/captures/runs.jsonl` ya guarda el prompt y la
+respuesta de cada corrida.
 
-Synced at: 8aebd84
+Synced at: 5236dc0
 
 ## 2026-08-21 — Tipado del pipeline de /analyze con TypedDicts + CI
 
@@ -934,3 +938,63 @@ Quinto y último insight narrado de Fase 2 (después de sector_exposure, overlap
 
 - Cerrados: #6 (Narrate valuation profile).
 - Creados: #25 (Segunda vuelta de refinamiento: prompt de valuation — wording sin ajustar, y el fixture solo ejercita posiciones chicas y una brecha chica entre mediana y promedio ponderado).
+
+
+## 2026-10-01 — Categoría de error y prompt exacto en la narración, y registro de cada corrida en runs.jsonl
+
+### Purpose
+
+Poder (a) distinguir por qué falla cada narración y (b) comparar prompts y respuestas entre corridas, atando cada una a la versión del código que la produjo. Antes, `available: false` mezclaba cuatro causas, el prompt enviado a Ollama no quedaba en ningún lado y una respuesta vacía figuraba como disponible. Lo necesitan la validación end-to-end (#21) y las segundas vueltas de refinamiento de prompts (#18, #19, #20, #23, #25).
+
+### Input
+
+- `generate_narration(prompt)`: sin cambios en la firma.
+- `log_run(narration, source, input_name, label)`: el dict de narración, `"analyze"` o `"preview"`, el nombre del CSV o del fixture, y una etiqueta opcional.
+- Variable de entorno `RUNS_LOG_PATH` (por defecto `data/captures/runs.jsonl`).
+
+### Output
+
+- `LLMAnalysis` con dos campos opcionales, ambos presentes en la respuesta de `/analyze`: `error` (solo si `available` es False: `no_data`, `llm_error`, `empty_response`, `narrator_error`) y `prompt` (el texto exacto enviado a Ollama; ausente si no se armó).
+- Una línea JSON por corrida en `data/captures/runs.jsonl`: timestamp, source, input, versión del código (`commit`, `dirty`, `diff`, `untracked`), modelo, etiqueta y la lista de pares `{insight, prompt, summary, available, error}`. El significado campo por campo está en `RunRecord`, `GitState` y `RunPair` (`app/types.py`).
+
+### Logic
+
+1. `generate_narration` devuelve siempre el prompt; una falla de Ollama da `llm_error` y un texto vacío da `empty_response`. El mensaje real de la excepción va solo al log (consola), nunca a la respuesta.
+2. `NO_DATA_ANALYSIS` lleva `no_data`; `run_narrations` marca `narrator_error` si un `narrate()` lanza, y loguea el nombre del insight para todo resultado con `error`. Ningún módulo de narración cambió.
+3. Tras narrar, `/analyze` llama a `log_run`: arma el registro, obtiene la versión del código con tres llamadas a git (commit corto, `git diff HEAD`, archivos sin trackear) y agrega la línea bajo un lock. Si escribir falla, solo se loguea un aviso y la respuesta sale igual.
+4. Sin git (por ejemplo dentro del contenedor) los cuatro campos de versión quedan en `null`, y el `timestamp` (UTC) es el único ancla al código.
+5. `preview_narration.py` escribe al mismo archivo, con `--label` opcional; `smoke_test.py` verifica que la app haya escrito exactamente una línea coherente con la respuesta (usa un archivo temporal).
+
+### Important assumptions
+
+- Los archivos sin trackear se registran por nombre, no por contenido: una corrida con ellos no se puede reproducir completa (ver `docs/DECISIONS.md`).
+- Una ruta relativa de `RUNS_LOG_PATH` se resuelve contra la raíz del repo, no contra el directorio de trabajo.
+- Si la última línea quedó cortada por un cuelgue, la siguiente corrida empieza en línea nueva.
+- Solo dejan línea las corridas que llegan a la narración: un upload rechazado o una falla de datos de mercado no.
+- El archivo guarda datos reales del portafolio (los prompts los incluyen) y crece sin límite; en un contenedor es efímero y la imagen no trae git. Pendientes en #26, #27 y #28.
+- `llm_error` no distingue timeout, conexión o modelo ausente: el nombre de la clase queda en `summary` y el detalle en el log.
+- Escrituras concurrentes: 4 procesos con líneas de ~120 KB no corrompieron nada, pero fue en disco local; no es una garantía general.
+- No resuelto, y fuera de esta unidad: ETFs omitidos sin aviso por `_fetch_by_etf`, caché vencida invisible, 502 genérico (#29) y sector "Unknown" ambiguo (#30).
+
+### Location
+
+- `app/types.py` (`NarrationError`, `LLMAnalysis`, `RunPair`, `GitState`, `RunRecord`)
+- `app/services/llm.py` (`get_ollama_model`, `generate_narration`)
+- `app/narration/registry.py`
+- `app/services/runs_log.py` (nuevo)
+- `app/main.py` (llamada a `log_run`)
+- `scripts/preview_narration.py` (`--label`, escribe el log) y `scripts/smoke_test.py`
+- `tests/test_narration.py`, `tests/test_runs_log.py`, `tests/test_analyze_endpoint.py` y `tests/conftest.py` (nuevos)
+
+### Tests
+
+- 114 → 140 verdes; `uv run mypy` completo (app y tests, como el CI) sin errores; cada commit se probó en un checkout aparte.
+- Tests nuevos: `generate_narration` y `run_narrations` (éxito, `llm_error`, `empty_response`, `narrator_error`, `no_data`); `runs_log` contra un repo git real temporal; `/analyze` llamado como función con el pipeline simulado; y un `conftest.py` que aísla `RUNS_LOG_PATH` en todo test.
+- Se rompió el código a propósito de cuatro formas y los tests detectaron cada una.
+- `scripts/smoke_test.py` con Ollama real y con Ollama roto. Prueba manual en Docker (imagen nueva, volumen, dos contenedores): el log persiste y se agrega entre contenedores, y el commit sale `null`.
+- Sin cubrir: un `llm_error` por timeout real; el HTTP completo de `/analyze` solo lo cubre el smoke test.
+
+### Issues
+
+- Cerrados: ninguno.
+- Creados: #26 (privacidad del log en un deploy multiusuario), #27 (crecimiento y persistencia del log), #28 (contenerizar la app completa), #29 (reportar datos degradados en `/analyze`), #30 (sector "Unknown" ambiguo).
