@@ -21,6 +21,7 @@ _REGISTRY: dict[str, NarratorFn] = {}
 NO_DATA_ANALYSIS: LLMAnalysis = {
     "summary": "No hay datos suficientes para generar un análisis.",
     "available": False,
+    "error": "no_data",
 }
 """Shared early-return value for `narrate()` when `enriched` is missing the
 data this insight needs — one definition so every narration module's
@@ -45,18 +46,25 @@ def run_narrations(enriched: dict) -> dict[str, LLMAnalysis]:
 
     A narrator that raises doesn't take down the rest: its entry gets a
     synthetic `available: False` result instead, same spirit as a single
-    `generate_narration` call failing.
+    `generate_narration` call failing. Any result with an `error` is logged
+    with the narrator's name — the one place that knows which insight it was.
     """
     results: dict[str, LLMAnalysis] = {}
 
     for name, narrate in _REGISTRY.items():
         try:
-            results[name] = narrate(enriched)
+            result = narrate(enriched)
         except Exception as e:
             logger.warning("Narrator %r failed: %s", name, e)
             results[name] = {
                 "summary": f"Análisis con LLM no disponible ({e.__class__.__name__}).",
                 "available": False,
+                "error": "narrator_error",
             }
+            continue
+
+        if "error" in result:
+            logger.warning("Narrator %r finished with error=%s", name, result["error"])
+        results[name] = result
 
     return results

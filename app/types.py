@@ -65,9 +65,22 @@ class SectorExposure(TypedDict):
     concentration_level: OverweightLevel
 
 
+NarrationError = Literal["no_data", "llm_error", "empty_response", "narrator_error"]
+"""Why a narration has `available: False`: `no_data` (the insight's data was
+missing, no prompt was built), `llm_error` (the Ollama call failed),
+`empty_response` (Ollama answered with empty text), `narrator_error` (the
+insight's own `narrate()` raised). The underlying exception message goes to
+the log only, never into the response."""
+
+
 class LLMAnalysis(TypedDict):
     summary: str
     available: bool
+    error: NotRequired[NarrationError]
+    """Only present when `available` is False."""
+    prompt: NotRequired[str]
+    """The exact text sent to Ollama. Absent when no prompt was built
+    (`no_data`, `narrator_error`)."""
 
 
 class ExcludedETF(TypedDict):

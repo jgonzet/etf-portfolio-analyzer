@@ -119,8 +119,11 @@ def _run_checks(response: dict) -> None:
 
     for insight in ("sector_exposure", "overlap", "concentration", "asset_class", "valuation"):
         narration = response["narration"][insight]
-        if not narration["available"]:
-            print(f"  WARNING: LLM narration unavailable for {insight!r} (non-fatal): {narration['summary']}")
+        if narration["available"]:
+            _check("prompt" in narration, f"Narration for {insight!r} is available but carries no prompt")
+        else:
+            _check("error" in narration, f"Narration for {insight!r} is unavailable but carries no error category")
+            print(f"  WARNING: LLM narration unavailable for {insight!r} (non-fatal): {narration['error']} — {narration['summary']}")
 
 
 def main() -> int:
@@ -159,6 +162,11 @@ def main() -> int:
         print("\n--- server output ---")
         print(output)
         return 1
+
+    app_logs = [line for line in output.splitlines() if line.strip() and not line.startswith("INFO:")]
+    if app_logs:
+        print("\n--- server log lines (non-uvicorn-INFO) ---")
+        print("\n".join(app_logs))
 
     print("\nOK: /analyze returned the expected shape with sane values.")
     return 0
