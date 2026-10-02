@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## PROGRESS.md keeps only the most recent entries; older ones move to an archive file
+**Date:** 2026-10-02
+**Chose:** `docs/PROGRESS.md` keeps `## Next` and the 5 most recent entries; the 18 older ones (2026-08-21 to 2026-09-27) were moved verbatim to `docs/PROGRESS_ARCHIVE.md`, same format and order (newest at the bottom), with a one-line pointer to the archive right under `## Next`. The archive is not in the list of files a session reads at the start. Intended roll-over rule: when `PROGRESS.md` has more than 8 entries, move the oldest to the archive until 5 remain (the margin avoids moving entries on every close-out). New entries keep being appended to `PROGRESS.md`.
+**Rejected:** Leaving one file and reading only its tail by rule — the file keeps growing, anything that does read it whole pays more each time, and `/catch-up` already reads only the last 2–3 entries, so a whole-file read at session start was the odd one out. Deleting or summarizing old entries — the log is the project's record, and entries are not rewritten. One file per entry or per month — more files for the same information.
+**Reasoning:** The cost was measured: 84 KB in a single file, whose first read hit the 25,000-token cap and needed a second read; `PROGRESS.md` is now 21.8 KB. The move was checked mechanically: the two files put back together reproduce the previous `PROGRESS.md` exactly (compared against the committed version), so nothing was lost or changed. Not done yet, and needed for the rule to be complete: the global CLAUDE.md ("Documentation structure" still describes a single chronological log) and `/close-feature` (which could propose the roll-over) still don't know about the archive, so for now the roll-over is manual. Old entries cited by date elsewhere (e.g. "PROGRESS.md 2026-09-17" in this file) now live in the archive.
+**Source:** This session (2026-10-02); `docs/SLIMMING_REVIEW_PLAN.md` stage 6, candidate M.
+
 ## The runs log records the names of untracked files, not their contents
 **Date:** 2026-10-01
 **Chose:** When a run happens with untracked (not git-ignored) files in the working tree, the run's line lists their paths in `untracked` and sets `dirty`; `diff` carries only the tracked changes and is `null` when there are none. Tracking the code version moved into its own `GitState` type, which `RunRecord` extends. The fix came from a real case found by testing: a tree with only a new, uncommitted module was recorded as `dirty: true` with an empty diff, which looked reproducible and wasn't.
