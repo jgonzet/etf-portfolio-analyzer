@@ -43,13 +43,17 @@ For local development: install Ollama, run `ollama serve` (or the systemd servic
 
 ### Runs log
 
-Every `POST /analyze` appends one JSON line to `data/captures/runs.jsonl` (git-ignored), so prompt/answer pairs from different versions of the code can be compared later. A line is one run: timestamp, uploaded file name, git commit (plus the diff when the working tree had uncommitted changes), model, and a list of `{insight, prompt, summary, available, error}` pairs, one per narrated insight. `scripts/preview_narration.py` appends single-insight runs to the same file, with an optional `--label`. The field-by-field format is documented on the `RunRecord` (the line) and `RunPair` (each pair) classes in `app/types.py`.
+Every `POST /analyze` that reaches the narration step appends one JSON line to `data/captures/runs.jsonl` (git-ignored), so prompt/answer pairs from different versions of the code can be compared later. A rejected upload or a market-data failure leaves no line. A line is one run: timestamp, uploaded file name, code version, model, and a list of `{insight, prompt, summary, available, error}` pairs, one per narrated insight. The code version is the git commit, the diff of tracked files when the working tree had uncommitted changes, and the names (not the contents) of any untracked files. `scripts/preview_narration.py` appends single-insight runs to the same file, with an optional `--label`. The field-by-field format is documented on the `RunRecord` (the line), `GitState` (the code version) and `RunPair` (each pair) classes in `app/types.py`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `RUNS_LOG_PATH` | `data/captures/runs.jsonl` (relative to the repository root) | File the runs log is appended to. |
+| `RUNS_LOG_PATH` | `data/captures/runs.jsonl` | File the runs log is appended to. A relative path is relative to the repository root, not the working directory. |
 
-Writing is best-effort: if it fails, a warning is logged and `/analyze` still responds. Known limitations: the prompts embed the uploaded portfolio, so the file holds real portfolio data; it is never trimmed or rotated; and inside a container the default path is ephemeral.
+Writing is best-effort: if it fails, a warning is logged and `/analyze` still responds.
+
+Docker: the log is written inside the container, so it is ephemeral unless a volume is mounted. Mount a volume on a directory (not on the single file) and point `RUNS_LOG_PATH` into it, e.g. `-v runs:/data -e RUNS_LOG_PATH=/data/runs.jsonl`. The image doesn't include git, so runs logged from a container record `null` for the commit, `dirty`, `diff` and `untracked`. The run's `timestamp` (UTC) is then the only anchor to the code version: `git log -1 --until=<timestamp> --format=%h` gives the last commit before it, which is the right one only if the image was built from the latest commit at that moment (an image built earlier and still running would be matched to commits it doesn't contain).
+
+Known limitations: the prompts embed the uploaded portfolio, so the file holds real portfolio data; it is never trimmed or rotated; and a run with untracked files can't be fully reproduced from its line, since only their names are stored.
 
 ### Caching
 

@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## The runs log records the names of untracked files, not their contents
+**Date:** 2026-10-01
+**Chose:** When a run happens with untracked (not git-ignored) files in the working tree, the run's line lists their paths in `untracked` and sets `dirty`; `diff` carries only the tracked changes and is `null` when there are none. Tracking the code version moved into its own `GitState` type, which `RunRecord` extends. The fix came from a real case found by testing: a tree with only a new, uncommitted module was recorded as `dirty: true` with an empty diff, which looked reproducible and wasn't.
+**Rejected:** Storing the contents of untracked files (e.g. via `git diff --no-index`) — it would make those runs reproducible, but a stray untracked file can hold anything (data exports, credentials), and the log is a plain file that would copy it. Leaving `dirty` with an empty diff — it misleads. Dropping `dirty` for untracked-only trees — the run did differ from the commit, hiding it is worse. Refusing to run — blocks the normal flow of trying a new module before committing it.
+**Reasoning:** The log's job is to tie an answer to the code that produced it; when that can't be done fully, the line should say so and name what is missing, instead of looking complete. Names are cheap, safe to store, and enough to know which files to look for. Once such a file is committed, the commit hash covers it.
+**Source:** This session (2026-10-01); `app/services/runs_log.py::_git_state`, `app/types.py::GitState`. Refines the entry below, which stays valid for everything else.
+
 ## Every narration run is appended by the app to a JSONL runs log, one line per run
 **Date:** 2026-10-01
 **Chose:** `POST /analyze` appends one JSON line per request to `RUNS_LOG_PATH` (default `data/captures/runs.jsonl`, git-ignored) through `app/services/runs_log.py::log_run`. A line is one run: timestamp, source (`analyze` or `preview`), input file, git commit, dirty flag plus `git diff HEAD` when the tree had uncommitted changes, model, an optional label, and a list of `{insight, prompt, summary, available, error}` pairs. `scripts/preview_narration.py` writes single-insight runs to the same file through the same function (with `--label`). A failed write logs a warning and never breaks the request. The field-by-field spec lives in `app/types.py::RunRecord` (the line) and `app/types.py::RunPair` (each pair), not here. A dirty tree is recorded, not refused: prompts are tried without committing each attempt, so the diff is what ties a run to its code.
