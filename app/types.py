@@ -119,6 +119,7 @@ class RunRecord(TypedDict):
     label: str | None
     """Free-text note; only set by `scripts/preview_narration.py --label`."""
     pairs: list[RunPair]
+    """One per narrated insight; see `RunPair` for what each field means."""
 
 
 class ExcludedETF(TypedDict):

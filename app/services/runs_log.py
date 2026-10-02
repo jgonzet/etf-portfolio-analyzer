@@ -2,8 +2,8 @@
 
 One JSON object per line (JSONL), one line per run, appended to the file at
 `RUNS_LOG_PATH` (default `data/captures/runs.jsonl`, git-ignored). The shape
-of a line is `app.types.RunRecord` — read that class for what each field
-means. Each line holds the exact prompt and the answer for every insight in
+of a line is `app.types.RunRecord`, whose `pairs` are `app.types.RunPair` —
+read those two classes for what each field means. Each line holds the exact prompt and the answer for every insight in
 the run, plus the git commit and (if the tree was dirty) the diff, so any
 run can be tied back to the code that produced it.
 
