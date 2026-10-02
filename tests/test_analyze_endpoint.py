@@ -1,0 +1,94 @@
+import asyncio
+import io
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import HTTPException, UploadFile
+
+import app.main as main
+from app.types import LLMAnalysis
+
+# These call the endpoint function directly instead of going through an HTTP
+# client: the real response is validated against `AnalyzeResponse`, which
+# would need fake data for every insight just to test the wiring around the
+# narration step. scripts/smoke_test.py covers the full HTTP path.
+
+CSV = b"ticker,quantity\nVOO,1\n"
+NARRATION: dict[str, LLMAnalysis] = {
+    "overlap": {"summary": "fine", "available": True, "prompt": "the overlap prompt"},
+    "valuation": {"summary": "nothing", "available": False, "error": "no_data"},
+}
+
+
+def upload(content: bytes = CSV, name: str = "portfolio.csv") -> UploadFile:
+    return UploadFile(file=io.BytesIO(content), filename=name)
+
+
+@pytest.fixture
+def fake_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [{}], "excluded": []})
+    monkeypatch.setattr(main, "run_all", lambda ctx: ({}, {}))
+    monkeypatch.setattr(main, "run_narrations", lambda enriched: NARRATION)
+
+
+def test_analyze_returns_the_narration_with_prompts_and_logs_the_run(
+    fake_pipeline: None, isolated_runs_log: Path
+) -> None:
+    response: Any = asyncio.run(main.analyze_portfolio(upload()))
+
+    assert response["narration"] == NARRATION
+
+    (line,) = isolated_runs_log.read_text(encoding="utf-8").splitlines()
+    record = json.loads(line)
+    assert record["source"] == "analyze"
+    assert record["input"] == "portfolio.csv"
+    assert [pair["insight"] for pair in record["pairs"]] == ["overlap", "valuation"]
+    assert record["pairs"][0]["prompt"] == "the overlap prompt"
+    assert record["pairs"][1]["error"] == "no_data"
+
+
+def test_analyze_still_responds_when_the_runs_log_cannot_be_written(
+    fake_pipeline: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blocker = tmp_path / "a_file"
+    blocker.write_text("not a directory")
+    monkeypatch.setenv("RUNS_LOG_PATH", str(blocker / "runs.jsonl"))
+
+    response: Any = asyncio.run(main.analyze_portfolio(upload()))
+
+    assert response["narration"] == NARRATION
+
+
+def test_analyze_logs_nothing_for_a_rejected_upload(fake_pipeline: None, isolated_runs_log: Path) -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(main.analyze_portfolio(upload(b"foo,bar\n1,2\n")))
+
+    assert excinfo.value.status_code == 400
+    assert not isolated_runs_log.exists()
+
+
+def test_analyze_logs_nothing_when_no_etf_has_holdings(monkeypatch: pytest.MonkeyPatch, isolated_runs_log: Path) -> None:
+    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [], "excluded": []})
+
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(main.analyze_portfolio(upload()))
+
+    assert excinfo.value.status_code == 502
+    assert not isolated_runs_log.exists()
+
+
+def test_analyze_logs_nothing_when_building_the_context_fails(
+    monkeypatch: pytest.MonkeyPatch, isolated_runs_log: Path
+) -> None:
+    def boom(portfolio: object) -> None:
+        raise RuntimeError("yfinance down")
+
+    monkeypatch.setattr(main, "build_context", boom)
+
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(main.analyze_portfolio(upload()))
+
+    assert excinfo.value.status_code == 502
+    assert not isolated_runs_log.exists()
