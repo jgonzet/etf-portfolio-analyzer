@@ -419,7 +419,93 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
 - **Are the issue templates used?** (see Q)
 - **Does `ipython` (dev dependency) get used by anyone?** Trivial.
 
-## 7. Open issues vs. reality [OPEN]
+## 7. Open issues vs. reality [RESOLVED]
+
+Read all 27 open issues on 2026-10-02 (bodies, not just titles). By milestone:
+1 in `phase-2-core` (#32), 13 in `phase-2-refinement`, 13 in `post-phase-2`.
+
+### Groups
+- **Prompt refinement (6):** #18, #19, #20, #23, #25 (one "second refinement
+  pass" per insight, same method) and #21 (end-to-end validation of the 5).
+  #32 (truncation) comes first for #20 and #21. #15 (tune the overweight
+  multipliers) belongs here too and needs varied real portfolios nobody has.
+- **Degraded data (3):** #29 (decision), #30 (Unknown sector), #17 (narrate
+  excluded ETFs, depends on the format chosen in #29). Candidate A of stage 2
+  (one cache helper) makes #29 a one-place change, so A goes first.
+- **Deploy and operations (8):** #8 (where Ollama runs), #13 (how the container
+  reaches Ollama), #14 (Dockerfile hardening, already a checklist), #26 (runs
+  log privacy), #27 (runs log growth/persistence), #28 (containerize everything;
+  already references #8, #13, #14, #27), #9 (cache warming), #10 (`?refresh=1`).
+  No date for any of this.
+- **Product ideas (3):** #7 (suggest concrete tickers), #16 (frontend, to be
+  rebuilt), #22 (follow-up chat mechanism).
+- **Code health (3):** #11 (formal MarketDataProvider), #12 (test gaps), #24
+  (real-portfolio fixtures in git history; tied to stage 6 candidate L).
+- **Meta (3):** #31 (this review), #32 (truncation), #33 (latency).
+
+### Proposals (none executed; each needs its own yes)
+Close, because they are done or are not pending work:
+- **#12**: both gaps are already covered. `tests/test_narration.py` has
+  `generate_narration` tests with a fake `ollama.Client` (success, exception,
+  empty answer); `tests/test_analyze_endpoint.py` asserts the 502 for "no ETF
+  has holdings" and for "building the context fails" (they call the endpoint
+  function directly, not through `TestClient`; the full HTTP path is the smoke
+  test's job). The issue text predates those tests.
+- **#11**: deliberately deferred "until a replacement data source is chosen"
+  (DECISIONS 2026-09-03). It describes a placeholder, not work, and the top-10
+  limitation is already a known limitation in the README. Per CLAUDE.md, what
+  won't be fixed now is a README limitation, not an issue.
+- **#7**: same reasoning; the README already says the analysis doesn't suggest
+  specific tickers. A product idea with no plan.
+- **#9**: "not needed for the current single-user MVP", speculative deploy work.
+Merge (fewer issues, same content):
+- **#13 into #8**: one decision (where Ollama runs and how the app reaches it).
+- **#27 into #26**: one decision (the runs log in a deployed environment).
+- **#14 into #28**: #14 is already a 3-item checklist that #28 references.
+Edit text:
+- **#21**: drop the latency part (now #33); what remains is reading all 5
+  narrations over one real portfolio, after #32.
+- **#18, #19, #20, #23, #25**: say they come after #32 and need the agreed way
+  of judging a prompt (CLAUDE.md: ask before replacing a working prompt).
+Keep as they are: #10 (small, real), #15 (low priority), #16, #17, #22, #24,
+#26/#8/#28 (as the merged deploy set), #29, #30, #31, #32, #33.
+Net effect if all go ahead: 27 open issues become 20.
+
+### Executed 2026-10-02 (approved by the user as a whole)
+- **Closed:** #12 (completed), #11, #7, #9 (not planned), each with a comment
+  saying why.
+- **Merged:** #13 into #8 (retitled "Decide where Ollama runs in production
+  and how the app reaches it"), #27 into #26 (retitled "...runs log is handled
+  in a deployed environment (privacy, growth, persistence)"), #14 into #28
+  (its checklist now lives there; references in #28 updated to #8 and #26).
+  The absorbed ones were closed as duplicates with a comment pointing to the
+  survivor. Original bodies of every touched issue are saved in the session's
+  scratchpad (not in the repo).
+- **Text edited:** #21 (latency part removed, stale "blocked by #5 and #6"
+  removed, now points to #32 and #33); #18, #19, #23, #25 got a "Prerequisite"
+  note (agree how to judge a prompt change first); #20 got "Order and
+  prerequisites" (after #32, plus the same prerequisite).
+- **Correction to the proposal above:** #32 blocks only #20 and #21, not all
+  five refinement issues. The other four need an agreed way to judge a
+  prompt, not #32.
+- Result: 20 open issues (1 core, 12 refinement, 7 post-phase-2).
+- Note: #8 keeps its `type: infra` label although it now reads as a decision;
+  not changed.
+- **Classification decision (2026-10-02): leave labels and milestones as they
+  are.** Order is kept by `## Next` and by the dependencies written in the
+  issue bodies; the issue list is kept short by working through it. Revisit
+  only if the list gets out of hand again. No DECISIONS entry: nothing changed.
+
+### Classification (labels and milestones)
+The feeling that "everything is phase 2 and nothing is a priority" matches the
+data: milestones say *when* a thing belongs, not *what to do next*, and the
+only signal of order today is the `## Next` block. Options, for the user to
+choose: (a) re-cut the milestones by real sequencing (what we work on in the
+coming sessions vs. later); (b) add a priority signal (a third dimension next
+to `type:` and the milestone, which reopens the 2026-09-29 decision);
+(c) keep both as they are and rely on `## Next` plus dependencies written in
+the issue bodies. Also pending from stage 6: whether the 5 issue templates are
+used at all.
 
 Group the open GitHub issues by topic; mark which become unnecessary, shrink or
 merge if the cuts from stages 2–6 go ahead.

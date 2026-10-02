@@ -3,15 +3,16 @@
 ## Next
 
 Primero #31: terminar la revisión de simplificación de la app. El plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md` (etapas 1 a 6 ya recorridas, con candidatos a
-recortar y cosas a verificar anotados); falta la etapa 7, repasar los issues
-abiertos contra todo lo encontrado, y después ejecutar de a una cosa los
-recortes acordados. Después #32: Ollama trunca sin avisar el prompt de
+`docs/SLIMMING_REVIEW_PLAN.md`; las 7 etapas ya están recorridas (incluido el
+repaso de issues, que bajó la lista de 27 a 20). Falta decidir y ejecutar de a
+una cosa los candidatos a recortar que quedaron pendientes en el plan
+(sección "Cut candidates" de cada etapa), y resolver qué hallazgos a verificar
+merecen un issue. Después #32: Ollama trunca sin avisar el prompt de
 concentración (~10 mil tokens contra un contexto de 4096); se analiza por
 separado y condiciona lo que se juzgue en #20 y #21. Lo que dejó la revisión
 de caminos de fallo del 2026-10-01 (#29, #30) queda a continuación.
 
-Synced at: acc864a
+Synced at: 9c034d3
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
