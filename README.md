@@ -39,7 +39,7 @@ The `/analyze` endpoint calls an [Ollama](https://ollama.com) instance to genera
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL. |
 | `OLLAMA_MODEL` | `llama3.1` | Model to use for the analysis. |
 
-For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `narration.<insight>.available: false` with a fallback message instead of failing. A narration that is unavailable also carries an `error` category (`no_data`, `llm_error`, `empty_response` or `narrator_error`); the underlying exception message is only written to the console log, never to the response. Every narration that reached Ollama also carries the exact `prompt` that was sent.
+For local development: install Ollama, run `ollama serve` (or the systemd service) and `ollama pull llama3.1`. If Ollama isn't available, `/analyze` still works and returns `narration.<insight>.available: false` with a fallback message instead of failing. A narration that is unavailable also carries an `error` category (`no_data`, `llm_error`, `empty_response` or `narrator_error`); the underlying exception message is only written to the console log, never to the response. The exact prompt sent to Ollama is not part of the response: it is only written to the runs log (see below).
 
 ### Runs log
 
