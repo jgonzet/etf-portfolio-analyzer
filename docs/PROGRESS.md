@@ -4,17 +4,16 @@
 
 Terminar #31 (revisión de simplificación de la app); el plan vive en
 `docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
-(valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin
-cambios), E (sin `ctx["portfolio"]`), F (un solo helper de nivel de
-sobre-exposición) y la mitad de L (el preview con el tamaño real). Sigue, en
-este orden: el resto de L (fixtures sintéticos en lugar de los de datos
-reales; #32, el truncamiento del prompt de concentración, es un issue aparte),
-mantenimiento menor (N, P,
-Q, R; O espera a #16) y, al final, decidir qué hallazgos "a verificar" del plan
-merecen un issue. G, H y J se dejan como están salvo que molesten. #29 y #30
-quedan para otra sesión, una vez completo #31.
+(valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin cambios),
+E (sin `ctx["portfolio"]`), F (un solo helper de nivel de sobre-exposición) y L
+(preview con el tamaño real; los fixtures sintéticos pasaron a #24). Siguen,
+en este orden: mantenimiento menor (N, P, Q, R; O espera a #16) y, al final,
+decidir qué hallazgos "a verificar" del plan merecen un issue. G, H y J se
+dejan como están salvo que molesten. El truncamiento del prompt de
+concentración es #32, un issue aparte; #29 y #30 quedan para otra sesión, una
+vez completo #31.
 
-Synced at: 6f785cd
+Synced at: d297aa4
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -503,7 +502,7 @@ Con `--capture`, la respuesta guardada se usa como `enriched` (trae la salida de
 
 ### Important assumptions
 
-- Esta es solo la mitad de L: sigue pendiente reemplazar los fixtures de datos reales por sintéticos (relacionado con #24). Los recortes elegidos a mano se conservan porque cada fila ejercita una rama del prompt.
+- Esta es solo la mitad de L: sigue pendiente reemplazar los fixtures de datos reales por sintéticos (relacionado con #24) — Resuelto 2026-10-03: se decidió no hacerlo en #31; ese reemplazo y la elección de un portfolio de juguete para el repo quedaron anotados en #24. Los recortes elegidos a mano se conservan porque cada fila ejercita una rama del prompt.
 - El script no avisa si el prompt supera el contexto del modelo; eso es parte de #32.
 
 ### Location
