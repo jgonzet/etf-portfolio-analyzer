@@ -4,24 +4,16 @@ companies together.
 """
 
 from app.metrics.context import MetricContext
+from app.metrics.levels import overweight_level
 from app.metrics.registry import register_metric
-from app.types import ConcentrationHolding, OverweightLevel, TopHoldingChartEntry
+from app.types import ConcentrationHolding, TopHoldingChartEntry
 
 TOP_N = 20
 
-
-def _overweight_level(exposure_usd: float, fair_share_usd: float) -> OverweightLevel:
-    """Compares a holding's real USD exposure to its "fair share" (universe
-    total / number of distinct holdings in it, in USD — not a % ratio).
-    """
-    if not fair_share_usd:
-        return "normal"
-    ratio = exposure_usd / fair_share_usd
-    if ratio >= 3:
-        return "high"
-    if ratio >= 2:
-        return "moderate"
-    return "normal"
+# Holding-level fair-share multipliers; sector_exposure.py uses stricter ones
+# (fewer sectors than holdings). Named so they can be retuned in one place.
+HOLDING_MODERATE_MULTIPLIER = 2.0
+HOLDING_HIGH_MULTIPLIER = 3.0
 
 
 @register_metric("concentration")
@@ -29,6 +21,7 @@ def compute(ctx: MetricContext) -> dict:
     total = ctx["total_usd_exposure"]
     rows = sorted(ctx["weighted"], key=lambda r: r["total_exposure"], reverse=True)
 
+    # fair share: total split evenly across the distinct holdings (in USD, not a % ratio)
     portfolio_fair_share = total / len(rows) if rows else 0.0
 
     sector_totals: dict[str, float] = {}
@@ -51,10 +44,14 @@ def compute(ctx: MetricContext) -> dict:
             ),
             "etf_count": len(row["exposure_by_etf"]),
             "exposure_by_etf": {etf: round(v, 2) for etf, v in row["exposure_by_etf"].items()},
-            "portfolio_overweight_level": _overweight_level(row["total_exposure"], portfolio_fair_share),
-            "sector_overweight_level": _overweight_level(
+            "portfolio_overweight_level": overweight_level(
+                row["total_exposure"], portfolio_fair_share, HOLDING_MODERATE_MULTIPLIER, HOLDING_HIGH_MULTIPLIER
+            ),
+            "sector_overweight_level": overweight_level(
                 row["total_exposure"],
                 sector_totals[row["sector"]] / sector_counts[row["sector"]],
+                HOLDING_MODERATE_MULTIPLIER,
+                HOLDING_HIGH_MULTIPLIER,
             ),
         }
         for row in rows

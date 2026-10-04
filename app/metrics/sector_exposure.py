@@ -1,9 +1,10 @@
 from app.metrics.context import MetricContext
+from app.metrics.levels import overweight_level
 from app.metrics.registry import register_metric
-from app.types import ExposureBySymbol, OverweightLevel, SectorAccumulator, SectorExposure
+from app.types import ExposureBySymbol, SectorAccumulator, SectorExposure
 
 # Sector-level fair-share multipliers, deliberately stricter than
-# concentration.py's holding-level 2x/3x: there are at most 11 possible
+# concentration.py's holding-level ones (2x/3x): there are at most 11 possible
 # sectors (vs. potentially hundreds of holdings), so a smaller deviation
 # from an even split across the sectors actually present is already a
 # meaningful signal. Named constants so they're easy to retune without
@@ -48,21 +49,6 @@ def compute(ctx: MetricContext) -> dict:
     return {"sectors": sectors, "missing_sectors": missing_sectors}
 
 
-def _concentration_level(exposure_usd: float, fair_share_usd: float) -> OverweightLevel:
-    """Compares a sector's real USD exposure to its "fair share" (portfolio
-    total divided by how many distinct sectors are actually present, in
-    USD — not the 11 known sectors, only the ones present here).
-    """
-    if not fair_share_usd:
-        return "normal"
-    ratio = exposure_usd / fair_share_usd
-    if ratio >= SECTOR_HIGH_MULTIPLIER:
-        return "high"
-    if ratio >= SECTOR_MODERATE_MULTIPLIER:
-        return "moderate"
-    return "normal"
-
-
 def _group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
     """Aggregates per-symbol exposure into per-sector totals, sorted by
     `percent` descending (was previously left to the frontend to sort).
@@ -93,6 +79,7 @@ def _group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
                 sectors[sector]["exposure_by_etf"].get(etf, 0) + amount
             )
 
+    # fair share: total split evenly across the sectors present here, not the 11 known ones
     fair_share = total / len(sectors) if sectors else 0.0
 
     result: list[SectorExposure] = [
@@ -108,7 +95,9 @@ def _group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
                 etf: round((amount / data["total_exposure"] * 100) if data["total_exposure"] else 0.0, 2)
                 for etf, amount in data["exposure_by_etf"].items()
             },
-            "concentration_level": _concentration_level(data["total_exposure"], fair_share),
+            "concentration_level": overweight_level(
+                data["total_exposure"], fair_share, SECTOR_MODERATE_MULTIPLIER, SECTOR_HIGH_MULTIPLIER
+            ),
         }
         for data in sectors.values()
     ]
