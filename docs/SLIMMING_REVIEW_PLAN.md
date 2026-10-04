@@ -137,9 +137,10 @@ isolated from each other. Most of the weight is data computed for later use.
   Not removed: `portfolio_weighted.pe` (the prompt reads it), so `by_etf`
   went but the per-ETF computation stays inside the metric. Found on the way:
   `Price/Cashflow = 0.0` made two ETFs of the local portfolio drop out of
-  valuation silently (see PROGRESS 2026-10-03). Left for later: the stale
-  "pb/ps/pcf" line at the end of the valuation prompt (with #25) and the
-  `docs/INSIGHTS.md` §5 text (candidate O).
+  valuation silently (see PROGRESS 2026-10-03). The stale
+  "pb/ps/pcf" line at the end of the valuation prompt was removed afterwards
+  (commit `1e5d67c`). Left for later: the `docs/INSIGHTS.md` §5 text (candidate
+  O).
 - **D. `expense_ratio` is not narrated** ("kept for the dashboard table").
   It costs a full metric, a fetch per ETF, a cache file, a provider function,
   types and a test file. Stage 5 answered the question this depended on:

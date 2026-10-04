@@ -13,6 +13,7 @@ Most recent decision first.
 **Rejected:** Keeping them "in case narration extends to them later" (the 2026-09-17 choice): in the following two weeks nothing read them — the prompt told the model to ignore them, the frontend reads only `sectors`, and they cost fetch code, cache shape, types, computation and tests. Re-adding them later is a small change if a real consumer appears. Also rejected: removing `portfolio_weighted` along with the rest — the prompt reads its P/E, so that would have changed the model's input.
 **Reasoning:** Simplicity, decided by the user once the question was posed as "will the rebuilt frontend (#16) show them?": no. A side effect found when comparing real output before and after: Yahoo returns `Price/Cashflow = 0.0` for some ETFs (EWI and EWS in the local portfolio), and the old `1 / 0.0` made the whole fetch fail, so those ETFs were silently left out of valuation. Reading only P/E includes them, which moves the weighted P/E of that portfolio from 21.39 to 21.14. The prompt differs only in that number.
 **Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 3, candidate C; commit `fa43d23`.
+**Update 2026-10-03:** the prompt text was changed afterwards, at the user's request: the obsolete instruction "don't get into pb/ps/pcf or the per-ETF detail" was removed (commit `1e5d67c`).
 
 ## PROGRESS.md keeps only the most recent entries; older ones move to an archive file
 **Date:** 2026-10-02

@@ -2,16 +2,20 @@
 
 ## Next
 
-Seguimos con #31 (revisión de simplificación de la app); el plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché) y C
-(valuation solo con P/E). Falta decidir D: si se saca también `expense_ratio`
-(el costo anual de cada ETF, hoy no lo usa nadie). Después K, E y F. Después
+Primero #29: decidir cómo informa `/analyze` que los datos están degradados
+(ETFs que se descartan en silencio de un dataset, caché viejo servido sin
+avisar, 502 genérico) y aplicarlo. Incluye tres casos de P/E ya verificados:
+P/E = 0 o vacío descarta el ETF sin dejar rastro, y P/E = NaN rompe toda la
+respuesta (detalle en `docs/SLIMMING_REVIEW_PLAN.md`, etapa 2). Después sigue
+#31 (revisión de simplificación; el plan vive en
+`docs/SLIMMING_REVIEW_PLAN.md`): ya están hechos A (helper de caché) y C
+(valuation solo con P/E); falta decidir D (si se saca también `expense_ratio`,
+el costo anual de cada ETF, que hoy no usa nadie), y luego K, E y F. Después
 #32: Ollama trunca sin avisar el prompt de concentración (~10 mil tokens contra
-un contexto de 4096); se analiza por separado y condiciona lo que se juzgue en
-#20 y #21. Lo que dejó la revisión de caminos de fallo del 2026-10-01 (#29,
-#30) queda a continuación.
+un contexto de 4096); condiciona lo que se juzgue en #20 y #21. #30 queda a
+continuación.
 
-Synced at: fa43d23
+Synced at: 1e5d67c
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -356,7 +360,7 @@ Sin cambios en `/analyze`. `fetch_equity_holdings` ahora lee solo `Price/Earning
 
 ### Important assumptions
 
-- El texto del prompt de valuation no se modificó (por la regla de no cambiar un prompt que funciona sin acordar cómo juzgarlo). Su última instrucción todavía dice "No entres en pb/ps/pcf ni en el detalle por ETF"; queda inofensiva pero obsoleta, para limpiar junto con #25.
+- El texto del prompt de valuation no se modificó (por la regla de no cambiar un prompt que funciona sin acordar cómo juzgarlo). Su última instrucción todavía dice "No entres en pb/ps/pcf ni en el detalle por ETF"; queda inofensiva pero obsoleta, para limpiar junto con #25. — Resuelto 2026-10-03: la línea se quitó del prompt (commit `1e5d67c`) a pedido del usuario; se compararon a mano dos respuestas del modelo con y sin la línea sobre el fixture y ninguna menciona pb/ps/pcf ni detalle por ETF (el modelo varía entre corridas, así que es una comprobación chica, no una medición).
 - Sigue sin protección el caso `1 / P/E` con P/E = 0, que lanzaría `ZeroDivisionError` y dejaría fuera a ese ETF (ver "cosas a verificar" de la etapa 2 del plan). No se vio en los datos reales.
 - Los fixtures de narración están ignorados por git; el de valuation se ajustó a la nueva forma solo en esta máquina, y conserva el 21.39 original capturado.
 - `docs/INSIGHTS.md` §5 todavía describe los cuatro ratios; se actualiza con el candidato O, después de #16.
