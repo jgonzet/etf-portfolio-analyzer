@@ -450,3 +450,17 @@ def test_build_holdings_reports_stale_company_profiles_once_per_etf(
     assert _unique_issues(issues) == [
         {"code": "stale_cache", "etf": "VOO", "dataset": "company_profiles", "age_days": 3}
     ]
+
+
+def test_build_holdings_reports_failed_company_profiles_once_per_etf(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(context, "get_etf_holdings", _fake_get_etf_holdings)
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
+    issues: list[DataIssue] = []
+
+    holdings = _build_holdings([{"ticker": "VOO", "quantity": 1}], issues)
+
+    assert {h["sector"] for h in holdings} == {"Unavailable"}
+    assert _unique_issues(issues) == [{"code": "dataset_omitted", "etf": "VOO", "dataset": "company_profiles"}]
+

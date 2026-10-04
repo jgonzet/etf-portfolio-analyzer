@@ -188,12 +188,12 @@ def test_get_company_profile_cache_hit_does_not_refetch(
     assert calls == ["NVDA"]
 
 
-def test_get_company_profile_returns_unknown_and_none_pe_when_fetch_fails_and_no_stale(
+def test_get_company_profile_returns_unavailable_and_none_pe_when_fetch_fails_and_no_stale(
     isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
 
-    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Unknown", "pe": None}
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Unavailable", "pe": None}
 
 
 def test_get_company_profile_serves_stale_when_fetch_fails(
@@ -230,7 +230,7 @@ def test_get_company_profile_reports_stale_cache_for_the_etf_whose_holding_it_is
     assert issues == [{"code": "stale_cache", "etf": "VOO", "dataset": "company_profiles", "age_days": 3}]
 
 
-def test_get_company_profile_reports_nothing_when_it_falls_back_to_unknown(
+def test_get_company_profile_reports_dataset_omitted_when_it_falls_back_to_unavailable(
     isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
@@ -238,7 +238,37 @@ def test_get_company_profile_reports_nothing_when_it_falls_back_to_unknown(
 
     market_data.get_company_profile("NVDA", "VOO", issues)
 
-    assert issues == []  # tracked in #30
+    assert issues == [{"code": "dataset_omitted", "etf": "VOO", "dataset": "company_profiles"}]
+
+
+def test_get_company_profile_does_not_cache_the_unavailable_fallback(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
+    market_data.get_company_profile("NVDA", "VOO", [])
+
+    monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": 45.2})
+
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Technology", "pe": 45.2}
+
+
+def test_get_company_profile_caches_a_provider_answer_without_sector(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def fetch(symbol: str) -> dict:
+        calls.append(symbol)
+        return {"sector": "Unknown", "pe": None}
+
+    monkeypatch.setattr(provider, "fetch_company_profile", fetch)
+    issues: list[DataIssue] = []
+
+    market_data.get_company_profile("005930.KQ", "EWY", issues)
+    market_data.get_company_profile("005930.KQ", "EWY", issues)
+
+    assert calls == ["005930.KQ"]
+    assert issues == []
 
 
 # --- the four getters that share _cached_fetch ---------------------------

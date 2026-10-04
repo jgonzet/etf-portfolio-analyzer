@@ -8,6 +8,7 @@ from app.services.cache import CacheBackend, JsonFileCache
 from app.types import (
     AssetClassRaw,
     CompanyProfile,
+    UNAVAILABLE_SECTOR,
     DataIssue,
     EquityHoldingsRaw,
     ETFDataset,
@@ -54,9 +55,10 @@ def _stale_copy(
 
 def get_company_profile(symbol: str, etf: str, issues: list[DataIssue]) -> CompanyProfile:
     """Return a symbol's sector and trailing P/E, cached on disk together
-    (same underlying yfinance call), for a holding of `etf`. Falls back to
-    `{"sector": "Unknown", "pe": None}` on failure with nothing cached, stale
-    or otherwise, without reporting it (#30).
+    (same underlying yfinance call), for a holding of `etf`. On failure with
+    nothing cached, stale or otherwise, falls back to `UNAVAILABLE_SECTOR` and a
+    `None` P/E, and appends a `dataset_omitted` issue for `etf`. The fallback is
+    never cached, so the next request retries the lookup.
     """
     if CACHE_ENABLED:
         cached = _company_profile_cache.get(symbol)
@@ -65,12 +67,14 @@ def get_company_profile(symbol: str, etf: str, issues: list[DataIssue]) -> Compa
 
     try:
         profile = provider.fetch_company_profile(symbol)
-    except Exception:
+    except Exception as e:
         if CACHE_ENABLED:
             stale = _stale_copy(_company_profile_cache, symbol, "company_profiles", etf, issues)
             if stale is not None:
                 return cast(CompanyProfile, stale)
-        return {"sector": "Unknown", "pe": None}
+        logger.warning("No company profile for %s (%s): lookup failed: %s", symbol, etf, e)
+        issues.append({"code": "dataset_omitted", "etf": etf, "dataset": "company_profiles"})
+        return {"sector": UNAVAILABLE_SECTOR, "pe": None}
 
     if CACHE_ENABLED:
         _company_profile_cache.set(symbol, profile)

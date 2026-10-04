@@ -21,6 +21,17 @@ class RawHolding(TypedDict):
     etf_price: float
 
 
+UNKNOWN_SECTOR = "Unknown"
+"""Sector of a company the provider answered for but has no sector for."""
+
+UNAVAILABLE_SECTOR = "Unavailable"
+"""Sector of a company whose lookup failed with nothing cached. Neither this nor
+`UNKNOWN_SECTOR` is a real sector: no metric may group by them as one (#30)."""
+
+NO_SECTOR = (UNKNOWN_SECTOR, UNAVAILABLE_SECTOR)
+"""The two placeholders, for code that must treat both as "no sector"."""
+
+
 class CompanyProfile(TypedDict):
     """Normalized project shape returned by `fetch_company_profile`."""
 
@@ -145,9 +156,10 @@ not a third value: it is the 502, whose body carries the same `issues`."""
 ETFDataset = Literal["holdings", "asset_classes", "equity_holdings", "company_profiles"]
 """The datasets fetched from the market data provider for an ETF. The first
 three are the ETF's own; `company_profiles` is the sector/P/E lookup of each of
-its holdings, so an issue about it names the ETF whose holdings used it. Only
-`stale_cache` reports `company_profiles`: a lookup that fails with nothing
-cached falls back to sector "Unknown" without an issue (#30)."""
+its holdings, so an issue about it names the ETF whose holdings used it. A
+lookup that fails with nothing cached is reported as `dataset_omitted`, and its
+holding gets sector `UNAVAILABLE_SECTOR`; one that fails with an expired copy
+cached is reported as `stale_cache`."""
 
 
 class ETFExcludedIssue(TypedDict):
@@ -164,7 +176,8 @@ class ETFExcludedIssue(TypedDict):
 class DatasetOmittedIssue(TypedDict):
     """The ETF is in the analysis, but one of its datasets could not be fetched,
     so the metrics that read `dataset` were computed over fewer ETFs than the
-    portfolio has."""
+    portfolio has. For `company_profiles` it means some of the ETF's holdings
+    have no sector or P/E (sector `UNAVAILABLE_SECTOR`)."""
 
     code: Literal["dataset_omitted"]
     etf: str
