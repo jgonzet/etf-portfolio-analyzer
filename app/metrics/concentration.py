@@ -6,7 +6,7 @@ companies together.
 from app.metrics.context import MetricContext
 from app.metrics.levels import overweight_level
 from app.metrics.registry import register_metric
-from app.types import ConcentrationHolding, TopHoldingChartEntry
+from app.types import NO_SECTOR, ConcentrationHolding, TopHoldingChartEntry
 
 TOP_N = 20
 
@@ -47,7 +47,10 @@ def compute(ctx: MetricContext) -> dict:
             "portfolio_overweight_level": overweight_level(
                 row["total_exposure"], portfolio_fair_share, HOLDING_MODERATE_MULTIPLIER, HOLDING_HIGH_MULTIPLIER
             ),
-            "sector_overweight_level": overweight_level(
+            # "Unknown"/"Unavailable" group unrelated companies, not a sector: there is nothing to compare against (#30).
+            "sector_overweight_level": "normal"
+            if row["sector"] in NO_SECTOR
+            else overweight_level(
                 row["total_exposure"],
                 sector_totals[row["sector"]] / sector_counts[row["sector"]],
                 HOLDING_MODERATE_MULTIPLIER,

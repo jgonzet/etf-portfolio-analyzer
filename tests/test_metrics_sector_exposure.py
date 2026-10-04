@@ -191,3 +191,21 @@ def test_compute_unknown_sector_does_not_count_as_a_known_sector_present() -> No
 
     assert "Unknown" not in result["missing_sectors"]
     assert len(result["missing_sectors"]) == 11
+
+
+@pytest.mark.parametrize("placeholder", ["Unknown", "Unavailable"])
+def test_compute_placeholder_sector_takes_no_fair_share_slot_and_is_never_flagged(placeholder: str) -> None:
+    # Two real sectors plus a placeholder bucket of 400 (total 600). Counted as a
+    # sector, the fair share would be 200 and the bucket (2x) would be "high".
+    weighted = [
+        make_exposure("AAA", "Technology", 100.0, {"VOO": 100.0}),
+        make_exposure("BBB", "Utilities", 100.0, {"VOO": 100.0}),
+        make_exposure("CCC", placeholder, 400.0, {"VOO": 400.0}),
+    ]
+
+    result = {s["sector"]: s for s in compute(make_context(weighted))["sectors"]}
+
+    assert result[placeholder]["concentration_level"] == "normal"
+    # fair share = 600 / 2 real sectors = 300; Technology (100) is below it
+    assert result["Technology"]["concentration_level"] == "normal"
+    assert result[placeholder]["percent"] == pytest.approx(66.67)

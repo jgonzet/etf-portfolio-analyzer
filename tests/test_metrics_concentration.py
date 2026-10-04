@@ -121,6 +121,25 @@ def test_compute_top_holdings_chart_entry_carries_portfolio_overweight_level() -
     assert chart_level["AAA"] == "high"
 
 
+@pytest.mark.parametrize("placeholder", ["Unknown", "Unavailable"])
+def test_compute_sector_overweight_level_is_normal_for_sectorless_holdings(placeholder: str) -> None:
+    # The placeholder groups unrelated companies; AAA would be "moderate" in a real
+    # sector (1000 vs a fair share of ~340), but it is not a sector (#30).
+    weighted = [
+        make_exposure("AAA", placeholder, 1000.0, {"VOO": 1000.0}),
+        make_exposure("BBB", placeholder, 10.0, {"VOO": 10.0}),
+        make_exposure("CCC", placeholder, 10.0, {"VOO": 10.0}),
+        make_exposure("DDD", "Technology", 100.0, {"VOO": 100.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 1120.0})
+
+    result = compute(ctx)
+    by_symbol = {h["symbol"]: h for h in result["concentration"]["holdings"]}
+
+    assert by_symbol["AAA"]["sector_overweight_level"] == "normal"
+    assert by_symbol["BBB"]["sector_overweight_level"] == "normal"
+
+
 # --- zero total guard --------------------------------------------------
 
 

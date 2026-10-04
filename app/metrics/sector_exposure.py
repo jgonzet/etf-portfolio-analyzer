@@ -1,7 +1,7 @@
 from app.metrics.context import MetricContext
 from app.metrics.levels import overweight_level
 from app.metrics.registry import register_metric
-from app.types import ExposureBySymbol, SectorAccumulator, SectorExposure
+from app.types import NO_SECTOR, ExposureBySymbol, SectorAccumulator, SectorExposure
 
 # Sector-level fair-share multipliers, deliberately stricter than
 # concentration.py's holding-level ones (2x/3x): there are at most 11 possible
@@ -34,10 +34,10 @@ library upgrade restructuring that internal module can't silently change
 this list out from under us. Lives here, not in `market_data_provider.py`:
 this is insight-specific reference data for sector_exposure's own
 calculation (same reasoning as the multipliers above), not a live API call
-that belongs in the yfinance-isolation layer. Yfinance's
-own "Unknown" fallback (see `market_data_provider.fetch_company_profile`)
-is deliberately not one of these 11 — it's a real bucket that can still show
-up in `sectors`, but doesn't count toward "covered" or "missing" here.
+that belongs in the yfinance-isolation layer. The
+placeholders in `NO_SECTOR` (`Unknown` from the provider, `Unavailable` from a
+failed lookup) are deliberately not among these 11 — they can still show up in
+`sectors`, but don't count toward "covered" or "missing" here.
 """
 
 
@@ -79,8 +79,10 @@ def _group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
                 sectors[sector]["exposure_by_etf"].get(etf, 0) + amount
             )
 
-    # fair share: total split evenly across the sectors present here, not the 11 known ones
-    fair_share = total / len(sectors) if sectors else 0.0
+    # fair share: total split evenly across the real sectors present here, not the 11 known ones.
+    # The placeholders in NO_SECTOR are not sectors: they take no slot and are never flagged (#30).
+    real_sector_count = sum(1 for name in sectors if name not in NO_SECTOR)
+    fair_share = total / real_sector_count if real_sector_count else 0.0
 
     result: list[SectorExposure] = [
         {
@@ -95,7 +97,9 @@ def _group_by_sector(weighted: list[ExposureBySymbol]) -> list[SectorExposure]:
                 etf: round((amount / data["total_exposure"] * 100) if data["total_exposure"] else 0.0, 2)
                 for etf, amount in data["exposure_by_etf"].items()
             },
-            "concentration_level": overweight_level(
+            "concentration_level": "normal"
+            if data["sector"] in NO_SECTOR
+            else overweight_level(
                 data["total_exposure"], fair_share, SECTOR_MODERATE_MULTIPLIER, SECTOR_HIGH_MULTIPLIER
             ),
         }
