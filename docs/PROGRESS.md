@@ -8,14 +8,15 @@ Terminar #31 (revisión de simplificación de la app); el plan vive en
 E (sin `ctx["portfolio"]`), F (un solo helper de nivel de sobre-exposición) y L
 (preview con el tamaño real; los fixtures sintéticos pasaron a #24); N se
 decidió mantener (el diagrama viejo queda de ejemplo para el actualizado, que
-se hace cuando la app esté cerrada). Siguen, en este orden: mantenimiento
-menor (P, Q, R; O espera a #16) y, al final,
+se hace cuando la app esté cerrada) y P (los scripts comparten el arranque
+del servidor). Siguen, en este orden: mantenimiento
+menor (Q, R; O espera a #16) y, al final,
 decidir qué hallazgos "a verificar" del plan merecen un issue. G, H y J se
 dejan como están salvo que molesten. El truncamiento del prompt de
 concentración es #32, un issue aparte; #29 y #30 quedan para otra sesión, una
 vez completo #31.
 
-Synced at: 627fddd
+Synced at: 47cc36d
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -514,3 +515,34 @@ Con `--capture`, la respuesta guardada se usa como `enriched` (trae la salida de
 ### Tests
 
 - Sin tests automáticos (es un script manual, como el resto de `scripts/`). Se corrió de verdad con Ollama en los tres caminos: fixture de valuation (1988 caracteres), captura de concentración (27138 caracteres, igual al valor medido para #32) y captura inexistente (mensaje y código 1). `uv run mypy` sin errores.
+
+## 2026-10-03 — smoke_test y capture_analyze comparten el arranque del servidor (candidato P de #31)
+
+### Purpose
+
+`capture_analyze.py` importaba funciones "privadas" de `smoke_test.py` (`_post_analyze`, `_wait_for_health`) y repetía el bloque que levanta el servidor y lo apaga al terminar (unas 20 líneas).
+
+### Input
+
+Sin cambios: los dos scripts se usan igual que antes.
+
+### Output
+
+Sin cambios visibles. Cada script conserva su comportamiento: el smoke test usa un log de corridas aparte, y la captura no.
+
+### Logic
+
+En `scripts/smoke_test.py`, `wait_for_health` y `post_analyze` pasan a ser públicas, y un `running_server()` (administrador de contexto) arranca uvicorn, lo apaga al salir del bloque aunque haya un error, y deja su salida en `.output`. Ambos scripts lo usan; no se creó ningún archivo nuevo.
+
+### Important assumptions
+
+- `capture_analyze.py` sigue dependiendo de `smoke_test.py` (ya lo hacía); ahora usa su interfaz pública.
+- Una captura sigue agregando su corrida al log de corridas real (`data/captures/runs.jsonl`), como antes; no se cambió.
+
+### Location
+
+- `scripts/smoke_test.py`, `scripts/capture_analyze.py`. Commit: `47cc36d`.
+
+### Tests
+
+- Sin tests automáticos (son scripts manuales). Se corrieron de verdad: el smoke test completo (`OK`), y la captura de `data/sample.csv` (guardó el JSON con las claves esperadas; el archivo de prueba se borró después). En el camino de fallo (se forzó un tiempo de espera mínimo) ambos terminan con código 1, apagan el servidor y dejan el puerto libre. `uv run mypy scripts/` sin errores.

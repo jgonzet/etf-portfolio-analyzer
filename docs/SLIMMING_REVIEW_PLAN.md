@@ -430,10 +430,16 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   with the code; compare first. Keep the parts #16 needs (visualization
   direction, data shape) and point to the code for the prompts. Agreed
   2026-10-02; do it after #16 so nothing it still needs is removed.
-- **P. `capture_analyze.py` reuses `smoke_test.py`'s private helpers**
+- **[DONE] P. `capture_analyze.py` reuses `smoke_test.py`'s private helpers**
   (`_post_analyze`, `_wait_for_health`) and repeats its start-server /
   tear-down block (~20 lines). A small shared helper, or one script with a
-  flag. Small. Agreed 2026-10-02, not done.
+  flag. Small. Decision: DONE 2026-10-03 (commit `47cc36d`). No new file: the
+  helpers became public in `smoke_test.py` (`wait_for_health`, `post_analyze`)
+  and the start/stop block is one `running_server()` context manager used by
+  both scripts. Each script keeps its own behavior (the smoke test redirects
+  the runs log, the capture does not). Verified both scripts on the normal path
+  and, with a forced timeout, on the failure path (exit code 1, server stopped,
+  port free).
 - **Q. Issue templates (5 templates of 13 lines, plus `config.yml`)** hard-code
   the `type:` label list that the 2026-09-29 decision says should live only in
   GitHub, and issues are created with `gh`, where the structure is already
@@ -553,9 +559,9 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N.
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N, P.
 Order, not a decision:
-1. Housekeeping: **P**, **Q** (verify first), **R**. **O** waits for #16.
+1. Housekeeping: **Q** (verify first), **R**. **O** waits for #16.
 2. **G, H, J**: leave as they are unless something hurts (still needs the
    user's confirmation to mark them `[KEPT]`).
 3. Triage of the "things to verify" lists: several findings are not slimming
