@@ -6,14 +6,16 @@ Terminar #31 (revisión de simplificación de la app); el plan vive en
 `docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
 (valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin cambios),
 E (sin `ctx["portfolio"]`), F (un solo helper de nivel de sobre-exposición) y L
-(preview con el tamaño real; los fixtures sintéticos pasaron a #24). Siguen,
-en este orden: mantenimiento menor (N, P, Q, R; O espera a #16) y, al final,
+(preview con el tamaño real; los fixtures sintéticos pasaron a #24); N se
+decidió mantener (el diagrama viejo queda de ejemplo para el actualizado, que
+se hace cuando la app esté cerrada). Siguen, en este orden: mantenimiento
+menor (P, Q, R; O espera a #16) y, al final,
 decidir qué hallazgos "a verificar" del plan merecen un issue. G, H y J se
 dejan como están salvo que molesten. El truncamiento del prompt de
 concentración es #32, un issue aparte; #29 y #30 quedan para otra sesión, una
 vez completo #31.
 
-Synced at: d297aa4
+Synced at: 627fddd
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 

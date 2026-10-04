@@ -414,13 +414,17 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   recorded in DECISIONS.md. The user then updated the global CLAUDE.md and
   `/close-feature`, so the roll-over is proposed at close-out (note added to
   the DECISIONS entry).
-- **N. `docs/Diagrama Arquitectura.dc.html` is stale.** Last changed 2026-08-18.
+- **[KEPT] N. `docs/Diagrama Arquitectura.dc.html` is stale.** Last changed 2026-08-18.
   It is titled "EN CONSTRUCCIÓN" and describes the app as it was in August:
   `main.py` → `parse_portfolio` → `get_all_holdings` and `get_sector` with an
   in-memory `sector_cache`. It has no mention of metrics, narration, Ollama,
   the registries or the disk cache (checked with Spanish and English terms).
-  Delete or regenerate. Agreed 2026-10-02 in principle; deleting is
-  destructive, so ask again right before doing it.
+  Decision: KEPT 2026-10-03, file untouched (the user's call, asked right
+  before deleting as agreed). It stays as a reference example for the
+  up-to-date diagram, which cannot be drawn until the app is closed (the
+  design is still moving). Not a pending problem: when that diagram is made,
+  it replaces or sits next to this one. The old PROGRESS entries that cite the
+  file's path stay valid.
 - **O. `docs/INSIGHTS.md`** (799 lines): five "draft prompt" copies of prompts
   that now live in `app/narration/*.py` and can drift. They were not compared
   with the code; compare first. Keep the parts #16 needs (visualization
@@ -549,10 +553,9 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M.
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N.
 Order, not a decision:
-1. Housekeeping: **N** (ask before deleting), **P**, **Q** (verify first),
-   **R**. **O** waits for #16.
+1. Housekeeping: **P**, **Q** (verify first), **R**. **O** waits for #16.
 2. **G, H, J**: leave as they are unless something hurts (still needs the
    user's confirmation to mark them `[KEPT]`).
 3. Triage of the "things to verify" lists: several findings are not slimming
