@@ -12,11 +12,10 @@ Usage: uv run python scripts/capture_analyze.py [path/to/portfolio.csv]
 """
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
-from smoke_test import HOST, PORT, REPO_ROOT, SmokeTestFailure, _post_analyze, _wait_for_health
+from smoke_test import REPO_ROOT, SmokeTestFailure, post_analyze, running_server, wait_for_health
 
 DEFAULT_CSV = REPO_ROOT / "data" / "Portfolio Thunderhound - Portafolio.csv"
 CAPTURES_DIR = REPO_ROOT / "data" / "captures"
@@ -28,28 +27,14 @@ def main() -> int:
         print(f"CSV not found: {csv_path}", file=sys.stderr)
         return 1
 
-    server = subprocess.Popen(
-        ["uv", "run", "uvicorn", "app.main:app", "--host", HOST, "--port", str(PORT)],
-        cwd=REPO_ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-
     try:
-        _wait_for_health()
-        print(f"Server up. POSTing {csv_path.name} to /analyze ...")
-        response = _post_analyze(csv_path)
+        with running_server():
+            wait_for_health()
+            print(f"Server up. POSTing {csv_path.name} to /analyze ...")
+            response = post_analyze(csv_path)
     except SmokeTestFailure as e:
         print(f"FAILED: {e}", file=sys.stderr)
         return 1
-    finally:
-        server.terminate()
-        try:
-            server.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.communicate()
 
     CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
     out_path = CAPTURES_DIR / f"{csv_path.stem}.json"

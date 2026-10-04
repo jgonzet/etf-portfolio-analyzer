@@ -21,6 +21,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 HOST = "127.0.0.1"
@@ -52,7 +54,7 @@ class SmokeTestFailure(Exception):
     pass
 
 
-def _wait_for_health() -> None:
+def wait_for_health() -> None:
     deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         try:
@@ -65,7 +67,7 @@ def _wait_for_health() -> None:
     raise SmokeTestFailure(f"Server didn't respond on {BASE_URL}/health within {STARTUP_TIMEOUT_SECONDS}s")
 
 
-def _post_analyze(csv_path: Path) -> dict:
+def post_analyze(csv_path: Path) -> dict:
     boundary = uuid.uuid4().hex
     csv_bytes = csv_path.read_bytes()
     content_type = mimetypes.guess_type(csv_path.name)[0] or "text/csv"
@@ -88,6 +90,39 @@ def _post_analyze(csv_path: Path) -> dict:
             return json.loads(resp.read())
     except urllib.error.HTTPError as e:
         raise SmokeTestFailure(f"POST /analyze failed: {e.code} {e.read().decode(errors='replace')}") from e
+
+
+class RunningServer:
+    """Handle to the app started by `running_server`; `output` is filled in once it stops."""
+
+    output: str = ""
+
+
+@contextmanager
+def running_server(extra_env: dict[str, str] | None = None) -> Iterator[RunningServer]:
+    """Start the real app (uvicorn) and stop it on exit, even if the body raises.
+
+    Doesn't wait for it to be ready: call `wait_for_health()` inside the block.
+    The server's combined stdout/stderr ends up in `RunningServer.output`.
+    """
+    server = subprocess.Popen(
+        ["uv", "run", "uvicorn", "app.main:app", "--host", HOST, "--port", str(PORT)],
+        cwd=REPO_ROOT,
+        env={**os.environ, **(extra_env or {})},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    handle = RunningServer()
+    try:
+        yield handle
+    finally:
+        server.terminate()
+        try:
+            handle.output, _ = server.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            handle.output, _ = server.communicate()
 
 
 def _check(condition: bool, message: str) -> None:
@@ -163,35 +198,19 @@ def main() -> int:
     # Own runs log file so smoke runs don't pollute the real data/captures/runs.jsonl.
     runs_log_dir = tempfile.TemporaryDirectory()
     runs_log = Path(runs_log_dir.name) / "runs.jsonl"
-    server = subprocess.Popen(
-        [
-            "uv", "run", "uvicorn", "app.main:app",
-            "--host", HOST, "--port", str(PORT),
-        ],
-        cwd=REPO_ROOT,
-        env={**os.environ, "RUNS_LOG_PATH": str(runs_log)},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-
     failure: SmokeTestFailure | None = None
     try:
-        _wait_for_health()
-        print(f"Server up. POSTing {csv_path.name} to /analyze ...")
-        response = _post_analyze(csv_path)
-        _run_checks(response)
-        _check_runs_log(runs_log, response)
+        with running_server({"RUNS_LOG_PATH": str(runs_log)}) as server:
+            wait_for_health()
+            print(f"Server up. POSTing {csv_path.name} to /analyze ...")
+            response = post_analyze(csv_path)
+            _run_checks(response)
+            _check_runs_log(runs_log, response)
     except SmokeTestFailure as e:
         failure = e
     finally:
-        server.terminate()
-        try:
-            output, _ = server.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            output, _ = server.communicate()
         runs_log_dir.cleanup()
+    output = server.output
 
     if failure is not None:
         print(f"\nFAILED: {failure}")
