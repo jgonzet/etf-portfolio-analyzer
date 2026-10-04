@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## Valuation reduced to P/E only: P/B, P/S, P/CF, the per-ETF list and the spread are removed
+**Date:** 2026-10-03
+**Chose:** The `valuation` metric keeps only P/E: `portfolio_weighted` (now just `{"pe": ...}`, the ETF-level weighted P/E the prompt reads as a reference), `pe_distribution` and `pe_extremes`. `pb`/`ps`/`pcf`, `by_etf` and `spread` are removed from the metric, from `EquityHoldingsRaw`/`ValuationResult` and from `fetch_equity_holdings`, which now reads only `Price/Earnings`. The prompt text was not touched.
+**Rejected:** Keeping them "in case narration extends to them later" (the 2026-09-17 choice): in the following two weeks nothing read them — the prompt told the model to ignore them, the frontend reads only `sectors`, and they cost fetch code, cache shape, types, computation and tests. Re-adding them later is a small change if a real consumer appears. Also rejected: removing `portfolio_weighted` along with the rest — the prompt reads its P/E, so that would have changed the model's input.
+**Reasoning:** Simplicity, decided by the user once the question was posed as "will the rebuilt frontend (#16) show them?": no. A side effect found when comparing real output before and after: Yahoo returns `Price/Cashflow = 0.0` for some ETFs (EWI and EWS in the local portfolio), and the old `1 / 0.0` made the whole fetch fail, so those ETFs were silently left out of valuation. Reading only P/E includes them, which moves the weighted P/E of that portfolio from 21.39 to 21.14. The prompt differs only in that number.
+**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 3, candidate C; commit `fa43d23`.
+
 ## PROGRESS.md keeps only the most recent entries; older ones move to an archive file
 **Date:** 2026-10-02
 **Chose:** `docs/PROGRESS.md` keeps `## Next` and the 5 most recent entries; the 18 older ones (2026-08-21 to 2026-09-27) were moved verbatim to `docs/PROGRESS_ARCHIVE.md`, same format and order (newest at the bottom), with a one-line pointer to the archive right under `## Next`. The archive is not in the list of files a session reads at the start. Intended roll-over rule: when `PROGRESS.md` has more than 8 entries, move the oldest to the archive until 5 remain (the margin avoids moving entries on every close-out). New entries keep being appended to `PROGRESS.md`.
@@ -71,6 +78,7 @@ Most recent decision first.
 **Rejected:** Narrating all 4 ratios (P/E, P/B, P/S, P/CF) — repeating the same cheap/expensive verdict once per ratio would be redundant, not more informative, since P/E is already the most widely understood of the 4. Also rejected: dropping `pb`/`ps`/`pcf`/`spread` from the response entirely — kept as extra data in case narration extends to them or to ETF-level style-outlier framing later, so no re-design would be needed, just a decision to start narrating them.
 **Reasoning:** P/E alone already answers "is this portfolio paying a premium (growth) or trading cheap (value)," and median P/E (company-level) resists being pulled by a few very expensive companies the way the ETF-level dollar-weighted average does — the gap between the two is itself informative, not a bug.
 **Source:** PROGRESS.md 2026-09-17 (commits `fe7b3e8`, `70d2f9e`); `docs/INSIGHTS.md` §5 "Valuation profile".
+**Superseded 2026-10-03:** the "kept available but not narrated" part is reversed: `pb`/`ps`/`pcf`, `by_etf` and `spread` were removed. See "Valuation reduced to P/E only" at the top of this file.
 
 ## Asset class rankings replaced by top-5 + rest breakdowns
 **Date:** 2026-09-17

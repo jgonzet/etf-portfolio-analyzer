@@ -3,16 +3,15 @@
 ## Next
 
 Seguimos con #31 (revisión de simplificación de la app); el plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md`. El candidato A (un solo helper de caché) ya
-está hecho. Lo que sigue es C y D juntos: decidir con vos si el frontend nuevo
-(#16) va a mostrar `pb`/`ps`/`pcf`, el spread de valuación y el costo anual
-(`expense_ratio`); de eso depende si se recortan. Después K, E y F. Después
+`docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché) y C
+(valuation solo con P/E). Falta decidir D: si se saca también `expense_ratio`
+(el costo anual de cada ETF, hoy no lo usa nadie). Después K, E y F. Después
 #32: Ollama trunca sin avisar el prompt de concentración (~10 mil tokens contra
 un contexto de 4096); se analiza por separado y condiciona lo que se juzgue en
 #20 y #21. Lo que dejó la revisión de caminos de fallo del 2026-10-01 (#29,
-#30) queda a continuación; #29 ahora es un cambio en un solo lugar.
+#30) queda a continuación.
 
-Synced at: ece74ca
+Synced at: fa43d23
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -332,3 +331,45 @@ Sin cambios. Las respuestas, los archivos de caché (`etf_holdings.json`, `asset
 - `uv run pytest` → 161 verdes (eran 140); `uv run mypy app/` sin errores. Los 21 tests nuevos van parametrizados sobre los cuatro getters: un solo fetch y luego caché, cada getter escribe solo su archivo, el mismo ticker en los cuatro no mezcla valores, copia vieja con warning si falla el refetch, re-lanza si no hay nada cacheado, y con el caché apagado no se toca ningún archivo. Se comprobó que detectan un error real cruzando a propósito dos cachés (fallaron 3).
 - Comparación contra el código anterior (el commit previo, corrido en un worktree temporal) sobre `parse_portfolio` → `build_context` → `run_all`, sin LLM: salida idéntica byte a byte con el portfolio local de ~150 holdings en cuatro escenarios (caché vigente; caché vencido con red caída simulada, con los mismos 58 warnings; caché vacío con yfinance real, con los cinco archivos de caché iguales; sin caché y sin red). No se comparó la narración del LLM, que varía entre corridas.
 - `scripts/smoke_test.py` completo contra el servidor real: `OK`, con los warnings de copia vieja de las cuatro etiquetas en el log.
+
+## 2026-10-03 — Valuation se reduce a P/E: se sacan P/B, P/S, P/CF, el detalle por ETF y el spread (candidato C de #31)
+
+### Purpose
+
+La métrica `valuation` calculaba, cacheaba y tipaba P/B, P/S, P/CF, una lista por ETF y un `spread` entre ETFs, y el prompt le decía al modelo que los ignorara; ningún consumidor los leía. Se decidió con el usuario que el frontend nuevo (#16) no los va a mostrar y se recortaron, para dejar la métrica en lo que realmente se usa.
+
+### Input
+
+Sin cambios en `/analyze`. `fetch_equity_holdings` ahora lee solo `Price/Earnings` de yfinance.
+
+### Output
+
+- `valuation` en la respuesta: `portfolio_weighted` ahora es `{"pe": ...}`; `pe_distribution` y `pe_extremes` igual que antes. Ya no están `by_etf` ni `spread`.
+- `EquityHoldingsRaw` (lo que se guarda en `equity_holdings.json`) pasa a `{"pe": ...}`. Las entradas viejas del caché conservan campos de más; no molestan y se pierden al próximo refetch.
+- Efecto lateral: con el portfolio local de 15 ETFs, `portfolio_weighted.pe` pasó de 21.39 a 21.14, y el prompt de valuation cambia solo en esa cifra. Antes, Yahoo devolvía `Price/Cashflow = 0.0` para EWI y EWS, `1 / 0.0` hacía fallar el fetch completo y esos dos ETFs quedaban fuera de valuation sin aviso; con solo P/E entran los 15 (antes 13).
+
+### Logic
+
+1. `fetch_equity_holdings` devuelve `{"pe": 1 / Price/Earnings}`.
+2. `app/metrics/valuation.py` arma una lista interna de (USD de exposición, P/E) por ETF con datos, redondeados igual que antes, y calcula el P/E ponderado con la misma fórmula. Sigue levantando `ValueError` si ningún ETF tiene datos. La parte de empresas (`pe_distribution`, `pe_extremes`) no se tocó.
+3. Se borraron `ValuationByETF`, `ValuationSpreadPoint` y `ValuationSpreadMetric`; `ValuationWeighted` y `EquityHoldingsRaw` quedan solo con `pe`.
+
+### Important assumptions
+
+- El texto del prompt de valuation no se modificó (por la regla de no cambiar un prompt que funciona sin acordar cómo juzgarlo). Su última instrucción todavía dice "No entres en pb/ps/pcf ni en el detalle por ETF"; queda inofensiva pero obsoleta, para limpiar junto con #25.
+- Sigue sin protección el caso `1 / P/E` con P/E = 0, que lanzaría `ZeroDivisionError` y dejaría fuera a ese ETF (ver "cosas a verificar" de la etapa 2 del plan). No se vio en los datos reales.
+- Los fixtures de narración están ignorados por git; el de valuation se ajustó a la nueva forma solo en esta máquina, y conserva el 21.39 original capturado.
+- `docs/INSIGHTS.md` §5 todavía describe los cuatro ratios; se actualiza con el candidato O, después de #16.
+
+### Location
+
+- `app/metrics/valuation.py`, `app/services/market_data_provider.py`, `app/types.py`, `app/narration/valuation.py` (solo el docstring)
+- `tests/test_metrics_valuation.py`
+- Commit: `fa43d23`. Decisión en `docs/DECISIONS.md`.
+
+### Tests
+
+- `uv run pytest` → 158 verdes (eran 161: salieron los tests que eran solo de `spread`/`by_etf`); `uv run mypy app/` sin errores.
+- Comparación antes/después sobre datos reales con caché congelado, sin LLM: con `sample.csv` el bloque `valuation` y el prompt quedan idénticos salvo las claves quitadas. Con el portfolio de ~150 holdings, `pe_distribution` y `pe_extremes` son idénticos y el único cambio del prompt es la cifra de P/E ponderado (21.39 → 21.14), explicada arriba; se confirmó con los datos crudos de yfinance de EWI y EWS.
+- `scripts/smoke_test.py` completo contra el servidor real: `OK`.
+- No hay un test que fije el valor del P/E ponderado (solo el caso de total cero y el de ETF sin datos); se sugiere uno.

@@ -124,7 +124,14 @@ isolated from each other. Most of the weight is data computed for later use.
   Estimated gain (not measured): smaller `fetch_equity_holdings`, about 60
   lines in `valuation.py`, types, tests. Cost: reverses the 2026-09-17 decision
   to keep them "in case"; needs a new DECISIONS entry. Open question: will #16
-  (the frontend rebuild) want them? Decision: pending.
+  (the frontend rebuild) want them? Decision: DONE 2026-10-03 (commit
+  `fa43d23`; new DECISIONS entry). The user said #16 will not show them.
+  Not removed: `portfolio_weighted.pe` (the prompt reads it), so `by_etf`
+  went but the per-ETF computation stays inside the metric. Found on the way:
+  `Price/Cashflow = 0.0` made two ETFs of the local portfolio drop out of
+  valuation silently (see PROGRESS 2026-10-03). Left for later: the stale
+  "pb/ps/pcf" line at the end of the valuation prompt (with #25) and the
+  `docs/INSIGHTS.md` §5 text (candidate O).
 - **D. `expense_ratio` is not narrated** ("kept for the dashboard table").
   It costs a full metric, a fetch per ETF, a cache file, a provider function,
   types and a test file. Stage 5 answered the question this depended on:
@@ -293,7 +300,10 @@ UI consumes almost nothing.
   `AssetClassRaw` have identical fields; so do `ValuationWeighted` and
   `EquityHoldingsRaw`. Small. Also, about 70 lines of `types.py` (estimate)
   belong to what C and D would remove (`Valuation*`, `ExpenseRatio*`,
-  `FundOperationsRaw`, pb/ps/pcf). Decision: pending, follows C/D.
+  `FundOperationsRaw`, pb/ps/pcf). Decision: pending, follows C/D. After C (2026-10-03) the `Valuation*`
+  spread types, pb/ps/pcf and `ValuationByETF` are gone; what is left is
+  `ValuationWeighted` and `EquityHoldingsRaw`, both now `{pe}`, still
+  identical to each other.
 
 ### Things to verify before concluding anything
 - **`build_context` runs on the event loop** (by reading the code; not
