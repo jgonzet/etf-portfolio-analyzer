@@ -65,12 +65,13 @@ class SectorExposure(TypedDict):
     concentration_level: OverweightLevel
 
 
-NarrationError = Literal["no_data", "llm_error", "empty_response", "narrator_error"]
+NarrationError = Literal["no_data", "llm_error", "empty_response", "narrator_error", "prompt_too_long"]
 """Why a narration has `available: False`: `no_data` (the insight's data was
 missing, no prompt was built), `llm_error` (the Ollama call failed),
 `empty_response` (Ollama answered with empty text), `narrator_error` (the
-insight's own `narrate()` raised). The underlying exception message goes to
-the log only, never into the response."""
+insight's own `narrate()` raised), `prompt_too_long` (the prompt does not fit
+the largest context the app allows, so the model was not called). The
+underlying exception message goes to the log only, never into the response."""
 
 
 class LLMAnalysis(TypedDict):
