@@ -79,9 +79,17 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
   `_classify_fund_data_error` and surfaces as a raw exception. And if neither
   `regularMarketPrice` nor `previousClose` exists, `etf_price` would be `None`
   although typed as `float`. Neither case checked.
-- **`fetch_equity_holdings` does `1 / float(...)`** outside the `try`: a ratio
-  of 0 would raise `ZeroDivisionError` unclassified (then be swallowed by
-  `_fetch_by_etf`). Not checked.
+- **`fetch_equity_holdings` does `1 / float(...)`** outside the `try`.
+  VERIFIED 2026-10-03 with a fake yfinance frame, now for P/E only (candidate
+  C removed the other three ratios): P/E `0.0` raises `ZeroDivisionError` and
+  P/E `<NA>` raises `TypeError`, in both cases `_fetch_by_etf` drops the ETF
+  with no log and no field in the response; P/E `NaN` is kept, flows into
+  `portfolio_weighted.pe` and makes the whole `/analyze` response fail at
+  serialization (Starlette rejects NaN in JSON). None of the three occurs in
+  the local 15-ETF portfolio. This is the real-world version of the same
+  silent drop that hid EWI and EWS before C (they had `Price/Cashflow = 0.0`).
+  What to do with a degraded ETF is the decision of #29, so it was not
+  patched here.
 - **Parser gaps, VERIFIED 2026-10-02 by running `parse_portfolio`:**
   - empty file → `EmptyDataError` (not an `HTTPException`): a 500, not a 400.
   - binary / non-UTF-8 file → `UnicodeDecodeError`: same, a 500.
