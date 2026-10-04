@@ -85,10 +85,11 @@ list[Position]: {"ticker": str, "quantity": float}
   → build_context() (app/metrics/context.py)
 MetricContext: holdings, weighted exposure by symbol (each with sector + P/E),
   etf_usd_exposure, per-ETF asset_classes/equity_holdings,
-  excluded ETFs
+  issues (what degraded the data)
   (runs _build_holdings() + _weight_by_exposure() once, and prefetches the
-   2 per-ETF datasets via _fetch_by_etf(); excludes ETFs it couldn't fetch,
-   tagged "not_found" or "fetch_error" instead of dropping them silently)
+   2 per-ETF datasets via _fetch_by_etf(); an ETF it couldn't fetch, a dataset
+   it had to omit or a stale cached copy is reported in issues, never dropped
+   silently)
   → run_all() (app/metrics/registry.py)
   (invokes every auto-registered metric in app/metrics/*.py — sector exposure,
    overlap, concentration, asset class, valuation — isolating
@@ -99,7 +100,7 @@ MetricContext: holdings, weighted exposure by symbol (each with sector + P/E),
   → log_run() (app/services/runs_log.py — appends the run's prompt/answer
    pairs to the runs log)
 AnalyzeResponse: {sectors, missing_sectors, overlap, overlap_by_etf, concentration,
-  top_holdings_chart, asset_class, valuation, excluded_etfs,
+  top_holdings_chart, asset_class, valuation, data_status, issues,
   metrics_status, narration}
   (exact shape of each field, including narration/visualization direction and a
    draft prompt for each: docs/INSIGHTS.md)
