@@ -132,8 +132,9 @@ def test_analyze_502_carries_the_issues_when_no_etf_has_holdings(
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(main.analyze_portfolio(upload()))
 
-    assert excinfo.value.detail["data_status"] == "degraded"
-    assert excinfo.value.detail["issues"] == issues
+    detail: Any = excinfo.value.detail
+    assert detail["data_status"] == "degraded"
+    assert detail["issues"] == issues
 
 
 def test_analyze_502_for_an_unexpected_failure_does_not_expose_the_exception_text(
