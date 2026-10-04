@@ -15,6 +15,7 @@ from app.services.market_data import (
     get_etf_holdings,
 )
 from app.types import (
+    NO_SECTOR,
     AssetClassRaw,
     DataIssue,
     EquityHoldingsRaw,
@@ -173,6 +174,9 @@ def _build_holdings(portfolio: list[Position], issues: list[DataIssue]) -> list[
 def _weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
     """Groups holdings by symbol and tracks how much each ETF contributes.
 
+    The sector and P/E are those of the first holding of the symbol, unless
+    that one has no sector (`NO_SECTOR`) and a later one does.
+
     Example:
         {"symbol": "NVDA", "name": "NVIDIA Corp", "sector": "Technology",
          "pe": 45.2, "total_exposure": 815.5456732675,
@@ -199,6 +203,12 @@ def _weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:
                 "total_exposure": 0,
                 "exposure_by_etf": {}
             }
+
+        # The same symbol can come from several ETFs, and only some of their lookups may have
+        # failed: a real sector (and the P/E that came with it) beats a placeholder.
+        if exposed[symbol]["sector"] in NO_SECTOR and holding["sector"] not in NO_SECTOR:
+            exposed[symbol]["sector"] = holding["sector"]
+            exposed[symbol]["pe"] = holding["pe"]
 
         exposed[symbol]["total_exposure"] += dollar_exposure
         exposed[symbol]["exposure_by_etf"][etf] = (

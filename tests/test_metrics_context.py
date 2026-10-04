@@ -464,3 +464,26 @@ def test_build_holdings_reports_failed_company_profiles_once_per_etf(
     assert {h["sector"] for h in holdings} == {"Unavailable"}
     assert _unique_issues(issues) == [{"code": "dataset_omitted", "etf": "VOO", "dataset": "company_profiles"}]
 
+
+def test_weight_by_exposure_prefers_a_real_sector_over_a_placeholder_from_another_etf() -> None:
+    holdings = [
+        make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Unavailable", pe=None),
+        make_holding("NVDA", "NVIDIA Corp", 0.25, 300.0, "QQQ", 20, "Technology", pe=45.2),
+    ]
+
+    result = _weight_by_exposure(holdings)
+
+    assert result[0]["sector"] == "Technology"
+    assert result[0]["pe"] == 45.2
+
+
+def test_weight_by_exposure_keeps_the_first_real_sector_when_a_later_holding_is_a_placeholder() -> None:
+    holdings = [
+        make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology", pe=45.2),
+        make_holding("NVDA", "NVIDIA Corp", 0.25, 300.0, "QQQ", 20, "Unavailable", pe=None),
+    ]
+
+    result = _weight_by_exposure(holdings)
+
+    assert result[0]["sector"] == "Technology"
+    assert result[0]["pe"] == 45.2
