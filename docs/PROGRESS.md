@@ -5,15 +5,16 @@
 Terminar #31 (revisión de simplificación de la app); el plan vive en
 `docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
 (valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin
-cambios) E (sin `ctx["portfolio"]`) y F (un solo helper de nivel de
-sobre-exposición). Sigue, en este orden: L junto con #32 (fixtures sintéticos y
-preview con el tamaño real del prompt de concentración; Ollama lo trunca sin
-avisar, ~10 mil tokens contra un contexto de 4096), mantenimiento menor (N, P,
+cambios), E (sin `ctx["portfolio"]`), F (un solo helper de nivel de
+sobre-exposición) y la mitad de L (el preview con el tamaño real). Sigue, en
+este orden: el resto de L (fixtures sintéticos en lugar de los de datos
+reales; #32, el truncamiento del prompt de concentración, es un issue aparte),
+mantenimiento menor (N, P,
 Q, R; O espera a #16) y, al final, decidir qué hallazgos "a verificar" del plan
 merecen un issue. G, H y J se dejan como están salvo que molesten. #29 y #30
 quedan para otra sesión, una vez completo #31.
 
-Synced at: bdf22a1
+Synced at: 6f785cd
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -481,3 +482,34 @@ Sin cambios en la respuesta de `/analyze`: mismos niveles para cada sector y cad
 - `uv run pytest` → 149 verdes, `uv run mypy` sin errores; los tests existentes de ambas métricas cubren los umbrales exactos (1.5x, 2x, 3x) y los casos de cero.
 - Comparación contra el código anterior: una grilla de 96 casos de borde (razones justo debajo y justo en cada umbral, parte justa cero, muy chica y grande) da resultados idénticos con los dos juegos de umbrales; y la salida real del portfolio local de ~150 holdings (con niveles normal, moderate y high presentes) es idéntica byte a byte.
 - `scripts/smoke_test.py` completo contra el servidor real: `OK`.
+
+## 2026-10-03 — preview_narration puede armar el prompt desde una captura completa (parte de L, #31)
+
+### Purpose
+
+Los fixtures de `tests/fixtures/` son recortes chicos elegidos a mano; el de concentración arma un prompt de ~900 tokens mientras que `/analyze` manda ~10 mil, así que previsualizar el prompt solo con el fixture ocultó el truncamiento de Ollama (#32). Faltaba poder ver el prompt al tamaño real.
+
+### Input
+
+`uv run python scripts/preview_narration.py <insight> [--capture ruta.json]`: la ruta es una respuesta completa de `/analyze` guardada por `scripts/capture_analyze.py`. Sin `--capture`, se usa el fixture como siempre.
+
+### Output
+
+Imprime el prompt, ahora con su largo en caracteres y de dónde salió, y la respuesta del modelo. La corrida se agrega al log de corridas con esa ruta como origen.
+
+### Logic
+
+Con `--capture`, la respuesta guardada se usa como `enriched` (trae la salida de cada métrica junto a la narración; los narradores leen solo sus propias claves). Si el archivo no existe, avisa y sale con código 1. Todo lo demás (llamada a Ollama, log) es igual que antes.
+
+### Important assumptions
+
+- Esta es solo la mitad de L: sigue pendiente reemplazar los fixtures de datos reales por sintéticos (relacionado con #24). Los recortes elegidos a mano se conservan porque cada fila ejercita una rama del prompt.
+- El script no avisa si el prompt supera el contexto del modelo; eso es parte de #32.
+
+### Location
+
+- `scripts/preview_narration.py`. Commit: `6f785cd`. Decisión en `docs/DECISIONS.md`.
+
+### Tests
+
+- Sin tests automáticos (es un script manual, como el resto de `scripts/`). Se corrió de verdad con Ollama en los tres caminos: fixture de valuation (1988 caracteres), captura de concentración (27138 caracteres, igual al valor medido para #32) y captura inexistente (mensaje y código 1). `uv run mypy` sin errores.

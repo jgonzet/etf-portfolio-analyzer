@@ -382,7 +382,7 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   up while refining the prompt by hand. Added as a comment on #32.
 
 ### Cut candidates
-- **L. Fixtures: keep them, and add a realistic-size path next to them.**
+- **[PARTLY DONE] L. Fixtures: keep them, and add a realistic-size path next to them.**
   (The first version of this candidate said "drop the fixtures layer"; it was
   corrected after checking their purpose.) Original purpose, from the fixture
   headers and DECISIONS 2026-10-01: (1) a frozen input, so the only thing
@@ -397,9 +397,12 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   also take a full capture. Also, the user's global CLAUDE.md says fixture data
   must be synthetic or anonymized, and these are trimmed real data (see #24):
   the long-term form of the small inputs is synthetic ones that can be
-  committed and exist on a fresh clone. Decision: agreed in direction
-  2026-10-02; details (synthetic fixtures, preview flag, new DECISIONS entry)
-  not done. Natural to do together with #32.
+  committed and exist on a fresh clone. Decision: PARTLY DONE 2026-10-03
+  (commit `6f785cd`, new DECISIONS entry): `preview_narration.py --capture` builds
+  the prompt from a full `/analyze` response and prints its length; verified
+  that it reproduces the 27,138 characters measured for #32. Still open: the
+  synthetic replacement of the real-data fixtures, which needs the user's
+  call on how (see "Still to do").
 - **[DONE] M. PROGRESS.md: archive the old entries, keep the last N.** The file was
   84 KB / 1,001 lines / 23 entries (its first 584 lines alone were about 36k
   tokens; the first read was truncated at the 25k-token cap and needed a second
@@ -547,8 +550,8 @@ Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
 `docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, M.
 Order, not a decision:
-1. **L**, together with #32: both are about previewing the concentration
-   prompt at its real size.
+1. **L**, the remaining part: synthetic fixtures to replace the real-data ones
+   (the preview flag is done). Related to #24; #32 itself is not part of #31.
 2. Housekeeping: **N** (ask before deleting), **P**, **Q** (verify first),
    **R**. **O** waits for #16.
 3. **G, H, J**: leave as they are unless something hurts (still needs the

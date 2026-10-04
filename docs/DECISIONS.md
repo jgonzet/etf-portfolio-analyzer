@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## Narration previews run at two sizes: small branch-exercising fixtures and a full capture
+**Date:** 2026-10-03
+**Chose:** Keep the hand-picked fixtures in `tests/fixtures/` (small inputs chosen to exercise each branch of a prompt) and add `--capture path.json` to `scripts/preview_narration.py`, which builds the prompt from a full `/analyze` response saved by `scripts/capture_analyze.py`. The script prints the prompt length so the two sizes are told apart.
+**Rejected:** Dropping the fixtures and previewing only on captures: the fixtures' rows were chosen by hand to hit every branch (e.g. a holding "high" portfolio-wide, another "moderate" portfolio-wide but "high" in its sector), and a capture of one real portfolio cannot be relied on to contain those cases. Keeping only the fixtures: they are what hid the truncation of the concentration prompt (#32): the fixture builds ~900 tokens, `/analyze` sends ~10k.
+**Reasoning:** The two inputs answer different questions: does each branch of the prompt read well, and does the prompt still behave at the size production sends. Checked: the prompt built from the existing capture is 27,138 characters, the same figure measured for #32. Not decided here: replacing the real-data fixtures with synthetic ones, which is what would let them be committed and exist on a fresh clone (see #24).
+**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 6, candidate L; commit `6f785cd`. Related: the 2026-10-01 entry on previews against frozen fixtures, #24, #32.
+
 ## expense_ratio removed: no consumer, so no metric
 **Date:** 2026-10-03
 **Chose:** Remove the `expense_ratio` metric (`app/metrics/expense_ratio.py`) together with everything that existed only for it: the `fetch_fund_operations` provider call, the `get_fund_operations` getter and its cache file (`fund_operations.json`), the `fund_operations` field of the metric context, its types, tests and README mentions. The `/analyze` response no longer has an `expense_ratio` key.
