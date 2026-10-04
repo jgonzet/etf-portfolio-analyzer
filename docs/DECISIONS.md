@@ -1,249 +1,294 @@
 # Technical Decisions
 
-This log records the non-obvious technical and product decisions behind the
-project: what was chosen, what was rejected, and why. It is maintained going
-forward by `/close-feature`, and was seeded retroactively by extracting the real
-decisions already described in the narrative of `docs/PROGRESS.md` — each entry
-cites the `PROGRESS.md` date it came from rather than repeating the full story.
-Most recent decision first.
+Log of real choices between technical or product alternatives, most recent first. Each entry says what was chosen and what was rejected, so a rejected option isn't proposed again. Measurements and narrative live in `docs/PROGRESS.md`, the code or the cited commit. Dates of old `PROGRESS.md` entries cited in `Source` lines may now be in `PROGRESS_ARCHIVE.md`.
+
+Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
 ## An upload with an unusable quantity is rejected with a 400, never corrected
 **Date:** 2026-10-04
-**Chose:** `parse_portfolio` answers 400, with the reason and the CSV line, to a blank, zero or negative `quantity`; also to an empty, binary or unreadable file and to a header-only file. Nothing in the upload is changed to make it pass.
-**Rejected:** Turning a negative quantity into a positive one — if it was a short position, every metric would count it as a long one, and the response would look normal. Accepting it as is — the analysis doesn't model short positions, so the exposure numbers would be wrong without a sign of it. Accepting a blank quantity as `NaN` — it flows through the calculations and fails at the end, when the response is serialized.
-**Reasoning:** A bad upload should say what is wrong with it, and the user can fix the file in seconds. Silently correcting an input hides the problem and falsifies the result. Short positions, if ever wanted, are a separate feature with their own decision.
-**Source:** This session (2026-10-04); #35; commit `9a4112c`.
+**Chose:** `parse_portfolio` answers 400, with the reason and the CSV line, to a blank, zero or negative `quantity` and to an empty, binary or header-only file; the upload is never altered to make it pass.
+**Rejected:**
+- Turning a negative quantity into a positive one — a short position would count as a long one and the response would look normal.
+- Accepting a negative quantity as is — the analysis doesn't model short positions, so exposure numbers would be wrong with no sign of it.
+- Accepting a blank quantity as `NaN` — it flows through the calculations and fails when the response is serialized.
+**Why:** Short positions, if ever wanted, are a separate feature with their own decision.
+**Source:** #35; commit `9a4112c`.
 
 ## A failed sector lookup gets its own sector, `Unavailable`, and neither placeholder counts as a sector
 **Date:** 2026-10-04
-**Chose:** A company profile lookup that fails with nothing cached returns sector `"Unavailable"` (never cached) and adds a `dataset_omitted` issue for `company_profiles`, one per ETF. `"Unknown"` stays for a provider answer with no sector, and is still cached. Holdings with either sector get `sector_overweight_level: "normal"` in `concentration`; in `sector_exposure` they take no slot in the fair share and are never flagged, but stay in `sectors`. A symbol held through several ETFs takes the first real sector, not the first one found.
-**Rejected:** One label for both causes plus a flag on the holding — a new field on every holding for a rare case, and every reader would have to know to look at it. A new issue code or a per-symbol failure count — a new type for no reader that needs it; `dataset_omitted` already says which ETF's data is incomplete. Only the label, with no issue — the failure would stay silent in `data_status`, which is what #29 set out to end. Caching `Unavailable` — one transient failure would hide the real sector until the TTL expires. Dividing the fair share by the classified total only — it changes the numbers more than the issue needs.
-**Reasoning:** The two causes need different reactions (nothing to do vs. try again later), so they need different labels; two sentinel strings and one existing issue code are the smallest change that keeps them apart. Neither is a sector, so comparing a company with the average of an unrelated group says nothing (the two Korean rows flagged `high` on the Thunderhound capture). The unclassified part is still shown, so the user can see how large it is. The overweight levels use `"normal"`, which `overweight_level` already returns when there is nothing to compare against.
-**Source:** This session (2026-10-04); #30; commits `9fbddb1`, `545061d`, `11a479f`. How the narration tells the user about the unclassified share is left to #20 and #18.
+**Chose:** A failed profile lookup with nothing cached gets sector `"Unavailable"` (never cached) plus a `dataset_omitted` issue for `company_profiles`; `"Unknown"` stays for no sector from the provider. Neither placeholder counts as a sector: level `normal`, no slot in the fair share, still in `sectors`.
+**Rejected:**
+- One label for both causes plus a flag on the holding — a new field on every holding for a rare case.
+- A new issue code or a per-symbol failure count — `dataset_omitted` already says which ETF's data is incomplete.
+- Only the label, with no issue — the failure would stay silent in `data_status`, which #29 set out to end.
+- Caching `Unavailable` — one transient failure would hide the real sector until the TTL expires.
+- Dividing the fair share by the classified total only — it changes the numbers more than the issue needs.
+**Source:** #30; commits `9fbddb1`, `545061d`, `11a479f`; measured effect and the multi-ETF sector rule in `docs/PROGRESS.md` 2026-10-04.
 
 ## The concentration narration sends only flagged holdings, and the model's context window is sized to each prompt
 **Date:** 2026-10-04
-**Chose:** Two changes, made together because the second is the safety net of the first. (1) `app/narration/concentration.py` puts in the prompt only the holdings with level `ALTA` or `MODERADA` on either axis (portfolio or sector); the `normal` rows are left out because no part of the answer uses them. When no holding is flagged, `narrate` returns a fixed Spanish summary with `available: true` and no `prompt`, without calling the model. The filter lives in the narration, not in the metric, because `concentration.holdings` also feeds the chart. (2) `services/llm.py::generate_narration` always sends an explicit `num_ctx`: `OLLAMA_NUM_CTX` (default 4096) normally, and for a call whose prompt does not fit, a larger one for that call only, rounded up to steps of 2048, up to `OLLAMA_MAX_NUM_CTX` (default 16384). The fit is estimated from the prompt length (2.0 characters per token, 1024 tokens reserved for the answer). Beyond the maximum the model is not called and the narration is `available: false` with the new `error` category `prompt_too_long`. If Ollama still reports truncation (`prompt_eval_count` equal to the context size), a warning goes to the log. The signature of `generate_narration` and the other four narrators did not change.
-**Rejected:** Sending the top N holdings by exposure — it keeps big holdings that are `normal` and can drop small ones flagged in their sector, which is what the insight is about. Only raising the context, without filtering — a 10k-token prompt for an answer that uses a fraction of it, and the context would grow with the portfolio. Measuring after the call and retrying with a larger context when `prompt_eval_count` shows truncation — exact, but a wasted call under a 30 s timeout; it stayed only as the log warning. Asking the model about an empty list — tried with two wordings: it invented flagged companies in one of four runs and rambled in the others, so the known answer is given from Python. Leaving Ollama's own default context — it depends on the machine's VRAM (4096 here) and will change at deploy (#8, #13).
-**Reasoning:** The prompt had ~150 holdings (27,138 characters, ~10k tokens) against a 4096-token context, and Ollama cut it without any sign in the response. Measured on the real capture: the filter leaves 22 holdings (5,518 characters, ~2k tokens); with all 150 flagged (the worst case) the prompt is 26,554 characters, ~10.5k tokens, and with a 16384 context the model reads it whole, answers in about 7 s and stays 100% on the GPU. Changing the context between calls makes Ollama reload the model (~2-3 s measured), which is why a larger one is requested only when needed. Deterministic decisions stay in Python and the model only phrases, as in the rest of the narration. The `MODERADA`-only-if-no-`ALTA` rule from `docs/INSIGHTS.md` §3 is still not in the prompt; it belongs to #20.
-**Source:** This session (2026-10-04); #32; commits `60544e8` (filter), `dd38d54` (context sizing), `3fefb1e` (tests).
+**Chose:** The concentration prompt lists only holdings flagged `ALTA`/`MODERADA` (none flagged: fixed summary, no model call). `generate_narration` always sends `num_ctx`, raised per call up to `OLLAMA_MAX_NUM_CTX`, else `prompt_too_long`.
+**Rejected:**
+- Top N holdings by exposure — keeps big `normal` rows and can drop small ones flagged in their sector, which is what the insight is about.
+- Raising the context without filtering — a ~10k-token prompt for an answer that uses a fraction, and it grows with the portfolio.
+- Measuring after the call and retrying on truncation — exact, but a wasted call under a 30 s timeout; kept only as a log warning.
+- Asking the model about an empty list — it invented flagged companies, so Python gives that answer.
+- Ollama's default context — depends on the machine's VRAM and changes at deploy (#8, #13).
+**Source:** #32; commits `60544e8`, `dd38d54`, `3fefb1e`; measurements and logic in `docs/PROGRESS.md` 2026-10-04.
 
 ## `/analyze` reports degraded data as a `data_status` plus a list of `issues`, always present
 **Date:** 2026-10-04
-**Chose:** The response always carries `data_status` (`ok` or `degraded`) and `issues`, a list that is empty when the status is `ok`. Each issue has a `code`, the `etf` that caused it, and the fields that code needs: `etf_excluded` (with `reason`: `not_found` or `fetch_error`), `dataset_omitted` and `stale_cache` (both with the `dataset`). It covers every call to the market data provider that can fail; a new failing call adds a new `code`. `excluded_etfs` is folded into `issues` as `etf_excluded` and removed. The 502 (nothing could be fetched) carries the same `issues` in its body. No issue holds raw exception text; that stays in the app log. The field-by-field spec lives in `app/types.py` (`DataStatus`, `DataIssue` and its three variants), not here.
-**Rejected:** A single status code — several failures can happen in one request (an omitted dataset for one ETF and a stale cache for another), and one code would hide all but one. Reporting each case in its own place (a field in `metrics_status`, a list apart from `excluded_etfs`) — every consumer would need one reader per case; one list needs one. Leaving `excluded_etfs` next to `issues` — the same fact in two places drifts, and nothing reads `excluded_etfs` today. Dropping the stale-cache case or excluding an ETF whole on a partial failure to save code — less robust, and robustness takes priority over a smaller diff.
-**Reasoning:** The app already knows in all three cases that something went wrong but doesn't tell whoever reads the response. Fixing the format first lets the consumers be built on it: the narration (#17) and the new frontend (#16), plus any future feature. Always sending `data_status` means `ok` is stated, not inferred from the absence of a field. Naming the `etf` in every issue lets the user correct or replace it; `reason` tells a bad ticker from a transient failure.
-**Source:** This session (2026-10-04); #29, with findings from the slimming review (#31); `app/types.py`.
-**Refined 2026-10-04:** `stale_cache` also carries `age_days`, the whole days since the cached copy was written. The cache already stores the write time of every entry (`ts`), so no file format changes; it only needed to expose it. The 502 body is an object `{message, data_status, issues}` (`AnalyzeError` in `app/types.py`) instead of a string; the failure caused by an unexpected exception in `build_context` has only `message`, and its text is generic (the exception goes to the log). Everything else here stands.
-**Refined 2026-10-04 (second note):** `etf_excluded` has a third `reason`, `no_holdings` (the fetch succeeded but returned no holdings); before, such an ETF was dropped from the metrics with no issue. A response holds at most one issue per `code`, `etf` and `dataset`, so a ticker repeated in the portfolio is reported once. A metric that fails with anything other than `MetricUnavailableError` (the exception its own messages use, a `ValueError` subclass in `app/metrics/registry.py`) shows a generic `reason` in `metrics_status`, and the exception goes to the log. Everything else here stands.
-**Refined 2026-10-04 (third note):** `dataset` also takes `company_profiles` (the sector/P/E lookup of a holding), and only for `stale_cache`. Same code, same fields: the `etf` is the ETF whose holdings used the old profile, and the existing one-issue-per-`code`/`etf`/`dataset` rule makes it one issue per ETF. A profile lookup that fails with nothing cached still falls back to sector "Unknown" with no issue; that stays in #30. Everything else here stands.
-**Refined 2026-10-04 (fourth note):** a profile lookup that fails with nothing cached is now reported as `dataset_omitted` for `company_profiles` (one per ETF) and its holding gets sector `"Unavailable"`; see the 2026-10-04 entry on the sector placeholders (#30). The note above about falling back to `"Unknown"` with no issue no longer holds.
+**Chose:** `/analyze` always carries `data_status` (`ok`/`degraded`) and `issues` (empty when `ok`; `excluded_etfs` folded in). Each issue names the `etf` and has a `code`: `etf_excluded` (`reason`: `not_found`, `fetch_error`, `no_holdings`), `dataset_omitted`, `stale_cache` (with `age_days`); `dataset` may be `company_profiles`.
+**Rejected:**
+- A single status code — several failures can happen in one request and one code would hide all but one.
+- Each case in its own place (a `metrics_status` field, a list apart from `excluded_etfs`) — every consumer would need one reader per case.
+- Leaving `excluded_etfs` next to `issues` — the same fact in two places drifts, and nothing reads it.
+- Dropping the stale-cache case, or excluding an ETF whole on a partial failure — less robust, and robustness beats a smaller diff.
+**Why:** Fixing the format first lets the narration (#17) and the new frontend (#16) be built on it; `ok` is stated, not inferred.
+**Source:** #29 (findings from #31); spec in `app/types.py`; 502 body, one issue per code/ETF/dataset and generic `metrics_status` reasons in `docs/PROGRESS.md` 2026-10-04.
 
 ## Backend error messages are in English; prompts and the model's answers stay in Spanish
 **Date:** 2026-10-03
-**Chose:** Every message the backend itself produces when something fails is in English: the HTTP error details in `main.py`, the `ValueError`s of the metrics (they end up in `metrics_status[...].reason`), the provider's not-found and fetch-error messages (they end up in `excluded_etfs[...].detail`), and the fallback `summary` texts of a narration that has no data or whose LLM call failed ("Not enough data to generate an analysis.", "LLM analysis unavailable (...)"). The prompts, and the text the model writes, stay in Spanish.
-**Rejected:** Leaving the user-facing error strings in Spanish (the earlier state, mixed with English everywhere else): the user wants error messages in English, and it was inconsistent with the English code, comments and README. Translating the prompts too: their language is an instruction to the model about the language of its answer, not a message from the backend.
-**Reasoning:** Ten messages were changed (a scan of every string literal in `app/` found them; the first word-based search had missed two). Each was triggered through its real code path to check the new text appears. The frontend (`app/static/`) still shows Spanish text such as "No se pudo contactar la API"; it is going to be rebuilt (#16), and the UI language is listed in the watch list (#36).
-**Source:** This session (2026-10-03); slimming review (#31), "things to verify" of stages 2 and 3; commit `2c8895b`.
+**Chose:** Every message the backend itself produces on failure (HTTP error details, metric `ValueError`s, provider errors, fallback narration `summary`) is in English; prompts and the model's answers stay in Spanish.
+**Rejected:**
+- Leaving error strings in Spanish, mixed with English elsewhere — the user wants English errors and it clashed with the English code and README.
+- Translating the prompts too — their language instructs the model about its answer, it isn't a backend message.
+**Why:** The frontend still shows Spanish text; it will be rebuilt (#16) and the UI language is in the watch list (#36).
+**Source:** #31 (stages 2 and 3); commit `2c8895b`.
 
 ## The runs log keeps the commit and a dirty flag, not the diff or the untracked file names
 **Date:** 2026-10-03
-**Chose:** Each run line records `commit` (short hash of HEAD) and `dirty` (whether the working tree differed from it: tracked changes or non-ignored untracked files). The `diff` and `untracked` fields are gone; `dirty` now comes from one `git status --porcelain` call instead of `git diff HEAD` plus `git ls-files`.
-**Rejected:** Keeping the diff: the exact prompt is already stored in every line, so for a prompt-only change the diff repeats it, and it only adds information when other code changed (e.g. the metrics); meanwhile it copies the text of tracked files into a plain file, so a key pasted into one while testing would end up in `runs.jsonl`. Also rejected: a smarter diff that skips sensitive files — it would need a list of what is sensitive, more code than the feature it protects.
-**Reasoning:** The log's job (2026-10-01) is to tie an answer to the code that produced it. Commit plus `dirty` says whether the commit alone is enough; when it is not, the stored prompt is what matters most, and no real run had used the log yet, so nothing in use is lost. Verified that `dirty` is the same as before on 11 git situations (clean, modified, staged, deleted, untracked file, untracked directory, ignored file, non-ASCII name, empty directory).
-**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 5, candidate J; commit `c03ac84`. Supersedes part of the two 2026-10-01 entries on the runs log.
+**Chose:** Each run line records `commit` (short hash of HEAD) and `dirty` (tracked changes or non-ignored untracked files), from one `git status --porcelain`. The `diff` and `untracked` fields are gone.
+**Rejected:**
+- Keeping the diff — the stored prompt covers a prompt-only change, and the diff copies tracked files' text into a plain file (a pasted key would reach `runs.jsonl`).
+- A smarter diff that skips sensitive files — it needs a list of what is sensitive, more code than the feature it protects.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 5 (J); commit `c03ac84`; supersedes part of the two 2026-10-01 runs-log entries.
 
 ## Narration previews run at two sizes: small branch-exercising fixtures and a full capture
 **Date:** 2026-10-03
-**Chose:** Keep the hand-picked fixtures in `tests/fixtures/` (small inputs chosen to exercise each branch of a prompt) and add `--capture path.json` to `scripts/preview_narration.py`, which builds the prompt from a full `/analyze` response saved by `scripts/capture_analyze.py`. The script prints the prompt length so the two sizes are told apart.
-**Rejected:** Dropping the fixtures and previewing only on captures: the fixtures' rows were chosen by hand to hit every branch (e.g. a holding "high" portfolio-wide, another "moderate" portfolio-wide but "high" in its sector), and a capture of one real portfolio cannot be relied on to contain those cases. Keeping only the fixtures: they are what hid the truncation of the concentration prompt (#32): the fixture builds ~900 tokens, `/analyze` sends ~10k.
-**Reasoning:** The two inputs answer different questions: does each branch of the prompt read well, and does the prompt still behave at the size production sends. Checked: the prompt built from the existing capture is 27,138 characters, the same figure measured for #32. Not decided here: replacing the real-data fixtures with synthetic ones, which is what would let them be committed and exist on a fresh clone (see #24).
-**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 6, candidate L; commit `6f785cd`. Related: the 2026-10-01 entry on previews against frozen fixtures, #24, #32.
+**Chose:** Keep the hand-picked fixtures in `tests/fixtures/` (small, one per prompt branch) and add `--capture path.json` to `scripts/preview_narration.py` to build the prompt from a full `/analyze` response and print its length.
+**Rejected:**
+- Previewing only on captures — one real portfolio can't be relied on to contain every branch (e.g. "high" portfolio-wide vs "moderate" but "high" in its sector).
+- Keeping only the fixtures — they hid the #32 truncation: ~900 tokens in the fixture, ~10k sent by `/analyze`.
+**Why:** Replacing the real-data fixtures with synthetic ones is not decided here; it is #24.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 6 (L); commit `6f785cd`; see #24, #32.
 
 ## expense_ratio removed: no consumer, so no metric
 **Date:** 2026-10-03
-**Chose:** Remove the `expense_ratio` metric (`app/metrics/expense_ratio.py`) together with everything that existed only for it: the `fetch_fund_operations` provider call, the `get_fund_operations` getter and its cache file (`fund_operations.json`), the `fund_operations` field of the metric context, its types, tests and README mentions. The `/analyze` response no longer has an `expense_ratio` key.
-**Rejected:** Keeping it "for the dashboard table" (the 2026-09 choice): the metric was never narrated, the current frontend reads only `sectors`, and the user said the rebuilt frontend (#16) will not show the annual cost. It cost a metric, a per-ETF fetch, a cache file and a test file for no reader. If a consumer appears later, it can be rebuilt from `Annual Report Expense Ratio` in yfinance's `fund_operations`.
-**Reasoning:** Same criterion as the valuation trim (see "Valuation reduced to P/E only"): data nothing reads is code and network calls to maintain. Verified on the real 15-ETF portfolio that the rest of the response is identical to before apart from the removed key.
-**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 3, candidate D; commit `2a1983d`.
+**Chose:** Remove the `expense_ratio` metric and everything that existed only for it (provider call, getter, cache file, context field, types, tests, README mentions); `/analyze` no longer has the key.
+**Rejected:**
+- Keeping it "for the dashboard table" (2026-09 choice) — never narrated and unused by the current and rebuilt (#16) frontend; it cost a metric, a fetch and a cache file.
+**Why:** If a consumer appears, rebuild it from `Annual Report Expense Ratio` in yfinance's `fund_operations`.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 3 (D); commit `2a1983d`.
 
 ## Valuation reduced to P/E only: P/B, P/S, P/CF, the per-ETF list and the spread are removed
 **Date:** 2026-10-03
-**Chose:** The `valuation` metric keeps only P/E: `portfolio_weighted` (now just `{"pe": ...}`, the ETF-level weighted P/E the prompt reads as a reference), `pe_distribution` and `pe_extremes`. `pb`/`ps`/`pcf`, `by_etf` and `spread` are removed from the metric, from `EquityHoldingsRaw`/`ValuationResult` and from `fetch_equity_holdings`, which now reads only `Price/Earnings`. The prompt text was not touched.
-**Rejected:** Keeping them "in case narration extends to them later" (the 2026-09-17 choice): in the following two weeks nothing read them — the prompt told the model to ignore them, the frontend reads only `sectors`, and they cost fetch code, cache shape, types, computation and tests. Re-adding them later is a small change if a real consumer appears. Also rejected: removing `portfolio_weighted` along with the rest — the prompt reads its P/E, so that would have changed the model's input.
-**Reasoning:** Simplicity, decided by the user once the question was posed as "will the rebuilt frontend (#16) show them?": no. A side effect found when comparing real output before and after: Yahoo returns `Price/Cashflow = 0.0` for some ETFs (EWI and EWS in the local portfolio), and the old `1 / 0.0` made the whole fetch fail, so those ETFs were silently left out of valuation. Reading only P/E includes them, which moves the weighted P/E of that portfolio from 21.39 to 21.14. The prompt differs only in that number.
-**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 3, candidate C; commit `fa43d23`.
-**Update 2026-10-03:** the prompt text was changed afterwards, at the user's request: the obsolete instruction "don't get into pb/ps/pcf or the per-ETF detail" was removed (commit `1e5d67c`).
+**Chose:** `valuation` keeps only P/E (`portfolio_weighted` as `{"pe": ...}`, `pe_distribution`, `pe_extremes`); `pb`/`ps`/`pcf`, `by_etf` and `spread` are removed from the metric, the types and `fetch_equity_holdings`. The obsolete prompt line about them was dropped later (`1e5d67c`).
+**Rejected:**
+- Keeping them "in case narration extends to them" (2026-09-17 choice) — nothing read them in two weeks, and re-adding is a small change.
+- Removing `portfolio_weighted` too — the prompt reads its P/E, so the model's input would change.
+**Why:** Decided once the question was "will the rebuilt frontend (#16) show them?": no.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 3 (C); commits `fa43d23`, `1e5d67c`; side effect (weighted P/E 21.39 → 21.14) in `docs/PROGRESS.md` 2026-10-03.
 
 ## PROGRESS.md keeps only the most recent entries; older ones move to an archive file
 **Date:** 2026-10-02
-**Chose:** `docs/PROGRESS.md` keeps `## Next` and the 5 most recent entries; the 18 older ones (2026-08-21 to 2026-09-27) were moved verbatim to `docs/PROGRESS_ARCHIVE.md`, same format and order (newest at the bottom), with a one-line pointer to the archive right under `## Next`. The archive is not in the list of files a session reads at the start. Intended roll-over rule: when `PROGRESS.md` has more than 8 entries, move the oldest to the archive until 5 remain (the margin avoids moving entries on every close-out). New entries keep being appended to `PROGRESS.md`.
-**Rejected:** Leaving one file and reading only its tail by rule — the file keeps growing, anything that does read it whole pays more each time, and `/catch-up` already reads only the last 2–3 entries, so a whole-file read at session start was the odd one out. Deleting or summarizing old entries — the log is the project's record, and entries are not rewritten. One file per entry or per month — more files for the same information.
-**Reasoning:** The cost was measured: 84 KB in a single file, whose first read hit the 25,000-token cap and needed a second read; `PROGRESS.md` is now 21.8 KB. The move was checked mechanically: the two files put back together reproduce the previous `PROGRESS.md` exactly (compared against the committed version), so nothing was lost or changed. Not done yet, and needed for the rule to be complete: the global CLAUDE.md ("Documentation structure" still describes a single chronological log) and `/close-feature` (which could propose the roll-over) still don't know about the archive, so for now the roll-over is manual. Old entries cited by date elsewhere (e.g. "PROGRESS.md 2026-09-17" in this file) now live in the archive.
-**Source:** This session (2026-10-02); `docs/SLIMMING_REVIEW_PLAN.md` stage 6, candidate M.
-**Resolved 2026-10-02:** the part left pending above is done. The global CLAUDE.md now defines the archive and the roll-over rule once ("Documentation structure") and says the archive is not read at session start ("Workflow"); `/close-feature` has a roll-over step that proposes which entries to move when `PROGRESS.md` goes over the threshold and verifies the result; `/sync-docs` leaves both files alone. So the roll-over is no longer manual: it is proposed at close-out and applied on confirmation. The rest of this entry stays valid.
-
-## The runs log records the names of untracked files, not their contents
-**Date:** 2026-10-01
-**Chose:** When a run happens with untracked (not git-ignored) files in the working tree, the run's line lists their paths in `untracked` and sets `dirty`; `diff` carries only the tracked changes and is `null` when there are none. Tracking the code version moved into its own `GitState` type, which `RunRecord` extends. The fix came from a real case found by testing: a tree with only a new, uncommitted module was recorded as `dirty: true` with an empty diff, which looked reproducible and wasn't.
-**Rejected:** Storing the contents of untracked files (e.g. via `git diff --no-index`) — it would make those runs reproducible, but a stray untracked file can hold anything (data exports, credentials), and the log is a plain file that would copy it. Leaving `dirty` with an empty diff — it misleads. Dropping `dirty` for untracked-only trees — the run did differ from the commit, hiding it is worse. Refusing to run — blocks the normal flow of trying a new module before committing it.
-**Reasoning:** The log's job is to tie an answer to the code that produced it; when that can't be done fully, the line should say so and name what is missing, instead of looking complete. Names are cheap, safe to store, and enough to know which files to look for. Once such a file is committed, the commit hash covers it.
-**Source:** This session (2026-10-01); `app/services/runs_log.py::_git_state`, `app/types.py::GitState`. Refines the entry below, which stays valid for everything else.
-**Superseded 2026-10-03:** the `untracked` list was removed too, along with the diff; `dirty` alone now says the tree differed. See the entry at the top of this file.
+**Chose:** `docs/PROGRESS.md` keeps `## Next` and the 5 most recent entries; once it has more than 8, the oldest go verbatim to `docs/PROGRESS_ARCHIVE.md`, with a pointer under `## Next`. The archive isn't read at session start.
+**Rejected:**
+- One file, reading only its tail by rule — it keeps growing and anything that reads it whole pays more each time.
+- Deleting or summarizing old entries — the log is the record and entries aren't rewritten.
+- One file per entry or per month — more files for the same information.
+**Why:** The single file was 84 KB and its first read hit the 25,000-token cap.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 6 (M); CLAUDE.md and `/close-feature` now define and propose the roll-over (resolved 2026-10-02).
 
 ## Every narration run is appended by the app to a JSONL runs log, one line per run
 **Date:** 2026-10-01
-**Chose:** `POST /analyze` appends one JSON line per request to `RUNS_LOG_PATH` (default `data/captures/runs.jsonl`, git-ignored) through `app/services/runs_log.py::log_run`. A line is one run: timestamp, source (`analyze` or `preview`), input file, git commit, dirty flag plus `git diff HEAD` when the tree had uncommitted changes, model, an optional label, and a list of `{insight, prompt, summary, available, error}` pairs. `scripts/preview_narration.py` writes single-insight runs to the same file through the same function (with `--label`). A failed write logs a warning and never breaks the request. The field-by-field spec lives in `app/types.py::RunRecord` (the line) and `app/types.py::RunPair` (each pair), not here. A dirty tree is recorded, not refused: prompts are tried without committing each attempt, so the diff is what ties a run to its code.
-**Rejected:** A script-only writer (`capture_analyze.py` appending the lines) — only test runs would be logged, not real `/analyze` calls, and the log is also meant as a troubleshooting source. One line per pair — each line is self-contained and easier to filter by insight, but repeats the run metadata, and the diff (~8 KB when dirty), in every line; one line per run keeps model, date and commit once with the pairs embedded in it. One file per run plus an index — more pieces for the same information. Refusing to capture on a dirty tree — more rigorous, but blocks trying a prompt without committing first. Extra metadata (branch, hash of the input CSV, per-narrator timing) — not needed to tie a run to its code; per-narrator timing would also need the app to measure it. Persisting the app's console log to a file — out of scope for now.
-**Reasoning:** The goal is to analyze many runs afterwards, with an LLM, to find how a prompt should change, and an answer only means something next to the exact prompt, model and code version that produced it. JSONL appends without reading the file and an LLM can read it directly. Writing from the app, not only from scripts, means every real run leaves a record; making a failed write non-fatal follows the same rule as the LLM calls. Known gaps, tracked as issues: the file holds real portfolio data because prompts embed it (#26), and it grows without bound and isn't persistent in a container (#27).
-**Source:** This session (2026-10-01); `app/services/runs_log.py`, `app/types.py::RunRecord`, `app/types.py::RunPair`.
-**Superseded 2026-10-03 (in part):** the `git diff HEAD` stored when the tree was dirty was removed; see "The runs log keeps the commit and a dirty flag" at the top of this file. Everything else here stands.
+**Chose:** `POST /analyze` appends one JSON line per request to `RUNS_LOG_PATH` (default `data/captures/runs.jsonl`, git-ignored) via `app/services/runs_log.py::log_run`; `scripts/preview_narration.py` writes to it too. A failed write only logs a warning; a dirty tree is recorded, not refused.
+**Rejected:**
+- A script-only writer — only test runs would be logged, not real `/analyze` calls.
+- One line per pair — it repeats the run metadata in every line.
+- One file per run plus an index — more pieces for the same information.
+- Refusing to capture on a dirty tree — it blocks trying a prompt without committing first.
+- Extra metadata (branch, CSV hash, timing) or persisting the console log — not needed to tie a run to its code.
+**Source:** `app/services/runs_log.py`, `app/types.py::RunRecord`; known gaps #26, #27.
+**Superseded 2026-10-03 (in part):** the stored `git diff HEAD` was removed; see "The runs log keeps the commit and a dirty flag".
 
 ## Narration results carry an error category and the exact prompt; exception detail stays in the log
 **Date:** 2026-10-01
-**Chose:** `LLMAnalysis` gains two optional fields: `error`, present only when `available` is False, one of `no_data`, `llm_error`, `empty_response`, `narrator_error`; and `prompt`, the exact text sent to Ollama (absent when no prompt was built). `generate_narration` always returns the prompt, tags a failed Ollama call `llm_error` and an empty answer `empty_response` (before, an empty answer was reported as available); `NO_DATA_ANALYSIS` carries `no_data`; `run_narrations` tags an insight whose `narrate()` raised as `narrator_error` and logs the narrator's name for every result with an error. The underlying exception message goes to the app log only (console, no file, no logging config). None of the five narration modules changed.
-**Rejected:** Keeping `available` as the only flag — it covered four different situations (missing data, Ollama failing, empty answer, broken insight code), told apart only by free text. Putting the exception message in the response — it could expose internal details such as hosts or paths, and the category is enough to know what happened. Rebuilding the prompt afterwards by running `build_prompt` on the response — not guaranteed to equal the text actually sent, and the exact text is the point. Passing the insight name into `generate_narration` so it could log it — changes a signature every narrator calls; `run_narrations` already knows the name and the calls are sequential, so the detail line (from `llm.py`) and the name line (from the registry) sit next to each other. Copying prompts by hand from the narration files — they are templates filled with portfolio data at runtime, not fixed text.
-**Reasoning:** A failure has to be identifiable per insight without reading prose, and prompt tuning needs the exact text behind each answer. Putting the prompt in the result makes it available to any consumer of the response, not just a test script. Changing the shared result type and the two shared functions kept every narrator untouched. The cost is a bigger `/analyze` response (the `concentration` prompt alone is about 27 KB), a contract change taken now because the frontend is being rebuilt anyway (#16).
-**Source:** This session (2026-10-01); `app/services/llm.py`, `app/narration/registry.py`, `app/types.py::LLMAnalysis`.
-**Refined 2026-10-02:** the `prompt` field is no longer part of the `/analyze` response. It stays on `LLMAnalysis` inside the app and goes to the runs log, which reads it from memory, not from the HTTP response; `app/main.py` drops it just before responding. Why: once the runs log existed, it covered the need the field was added for, while sending it made every response several times larger (the `concentration` prompt alone is about 27 KB) and sent the uploaded portfolio back to the browser for nothing, which also feeds #26. The rest of this entry stays valid.
+**Chose:** `LLMAnalysis` gains `error` (only when `available` is False: `no_data`, `llm_error`, `empty_response`, `narrator_error`) and `prompt`, the exact text sent. `prompt` goes to the runs log and is dropped from the `/analyze` response; exception text goes only to the app log.
+**Rejected:**
+- Keeping `available` as the only flag — it covered four situations told apart only by free text.
+- Putting the exception message in the response — it could expose hosts or paths.
+- Rebuilding the prompt with `build_prompt`, or copying it by hand — not guaranteed to equal the text actually sent.
+- Passing the insight name into `generate_narration` — it changes a signature every narrator calls.
+- Keeping `prompt` in the `/analyze` response (first version) — responses grew several times (~27 KB for `concentration`) and echoed the portfolio back to the browser (#26).
+**Source:** `app/services/llm.py`, `app/narration/registry.py`, `app/types.py::LLMAnalysis`; refined 2026-10-02 (prompt out of the response).
 
 ## Narration prompts evaluated by hand against frozen real-data fixtures; full /analyze captures kept out of git
 **Date:** 2026-10-01
-**Chose:** Each insight's narration prompt is checked manually: a frozen fixture (`tests/fixtures/<insight>_narration.py`, a trimmed slice of a real `/analyze` run, hand-fixed so it never drifts between runs) feeds `scripts/preview_narration.py <insight>`, which builds the prompt, calls the local Ollama and prints both for eyeballing. To cut slices from a real run without re-running the app each time, `scripts/capture_analyze.py` saves the full `/analyze` response verbatim to `data/captures/`, which is git-ignored.
-**Rejected:** Hitting live yfinance on every preview — slow, and a prompt-wording change gets confused with a data change. Automated assertions on LLM output — there is no agreed way yet to score a narration, so a pass/fail test would be arbitrary. Committing the full captures — they are the complete output for a real portfolio, a bigger exposure than the trimmed fixtures.
-**Reasoning:** Prompt quality is a judgment call a person has to read, and the point of freezing the input is that the only thing changing between two previews is the prompt. The trimmed fixtures are already in the repo, which is a known exposure of real portfolio data, tracked as an open issue rather than treated as settled.
-**Source:** PROGRESS.md 2026-09-26 (first preview script and fixture), 2026-10-01 (capture script); the fixtures-in-history cleanup is tracked as a GitHub issue.
+**Chose:** Each narration prompt is checked by hand: a frozen fixture (`tests/fixtures/<insight>_narration.py`, a trimmed slice of a real `/analyze` run) feeds `scripts/preview_narration.py`, which calls the local Ollama and prints prompt and answer. `scripts/capture_analyze.py` saves full responses to the git-ignored `data/captures/`.
+**Rejected:**
+- Hitting live yfinance on every preview — slow, and a wording change gets confused with a data change.
+- Automated assertions on LLM output — no agreed way to score a narration, so pass/fail would be arbitrary.
+- Committing the full captures — a bigger exposure of a real portfolio than the trimmed fixtures.
+**Why:** The fixtures already in the repo are a known exposure of real portfolio data, tracked as #24.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-26 (first preview script) and 2026-10-01 (capture script).
 
 ## Issues classified on two dimensions — `type:` labels and phase milestones — with the value lists living in GitHub
 **Date:** 2026-09-29
-**Chose:** Every issue carries exactly one `type:` label (what kind of work it is) and exactly one milestone (which phase of the project it belongs to). `type:` is a set of GitHub labels; the phase is a set of GitHub milestones. **The values and their meaning live in GitHub, not here** — each label and milestone has its own description, readable with `gh label list` and `gh api repos/{owner}/{repo}/milestones`. The rule itself (one `type:` label and one milestone per issue, both passed at creation) lives in CLAUDE.md's "Roadmap" section.
-**Rejected:** Modeling the phase as a second set of labels (`phase: ...`) — a phase is a stage of the project that ends, and GitHub already has a native feature for that: milestones show progress, take an optional date and close when the phase is done, while a `phase:` label would stay around forever after its phase is over. Also rejected: a single hierarchical label combining both dimensions — GitHub has no real label hierarchy, so every type × phase combination would need its own label. Also rejected: writing the list of labels and their meanings in a `.md` file — it would drift the first time a label is added or renamed, and this log's entries are never rewritten; GitHub's description field already holds the definition, and `gh` can check it against reality.
-**Reasoning:** The two dimensions answer different questions (what kind of work vs. which phase it belongs to) and have different lifecycles, so each uses the GitHub mechanism built for it. Keeping the rule in CLAUDE.md, which a new session already reads at the start of any task, and the values one `gh` command away, gives a single source of truth for each thing.
-**Source:** This session (2026-09-29); CLAUDE.md "Roadmap".
+**Chose:** Every issue has exactly one `type:` label (kind of work) and one milestone (project phase); values and meanings live in GitHub (`gh label list`, milestones API), the rule in CLAUDE.md's "Roadmap".
+**Rejected:**
+- Phase as a second set of labels — a phase ends, and milestones show progress, take a date and close; a label would stay forever.
+- One hierarchical label for both — GitHub has no label hierarchy, so every type × phase would need its own label.
+- Listing labels and meanings in a `.md` file — it would drift the first time a label changes.
+**Source:** CLAUDE.md "Roadmap".
 
 ## Insight narration rebuilt as an auto-registering package, one sequential Ollama call per insight
 **Date:** 2026-09-26
-**Chose:** Replace `app/services/llm.py`'s single hardcoded `_build_prompt`/`analyze_with_llm` (sectors only) with a generic `services/llm.py::generate_narration(prompt) -> LLMAnalysis` (no insight-specific knowledge, just the Ollama call) plus a new `app/narration/` package mirroring `app/metrics/`'s auto-registration: each insight's `narrate(enriched)` self-registers via `@register_narrator(name)`, discovered by `app/narration/__init__.py` (`pkgutil`, same trick as `app/metrics/__init__.py`), orchestrated by `app/narration/registry.py::run_narrations(enriched) -> dict[str, LLMAnalysis]`. `AnalyzeResponse.analysis: LLMAnalysis` became `AnalyzeResponse.narration: dict[str, LLMAnalysis]`, one entry per registered insight — today only `"sector_exposure"`. Both `build_prompt(enriched)` and `narrate(enriched)` take the full enriched dict (not insight-specific typed params), so every future insight's narration module has the exact same external signature. `run_narrations` calls each narrator **sequentially**.
-**Rejected:** A single combined prompt narrating every insight in one Ollama call — `docs/INSIGHTS.md` already closed each insight with its own separate draft prompt, so one call per insight (not one giant call) was kept. Concurrent/parallel narrator calls from day one — considered, deferred: simpler to reason about with a single narrator today, and `NarratorFn`'s signature doesn't need to change to add concurrency later, so nothing is lost by waiting.
-**Reasoning:** Building the orchestrator now, even with a single insight plugged in, avoids a structural rewrite when insight 2 (overlap) is added — dropping a new `app/narration/<insight>.py` file with its own `@register_narrator` is the only change needed, the same extensibility `app/metrics/` already has for metrics. Sequential execution is a known, deliberate trade-off (worst case grows by ~30s per additional narrated insight); revisiting it once real multi-insight latency is measured is still pending as a to-do, not yet filed as an issue.
-**Source:** This session (2026-09-26); `docs/INSIGHTS.md` §1 "Sector exposure" (draft prompt adapted into `app/narration/sector_exposure.py::build_prompt`).
+**Chose:** Replace `llm.py`'s hardcoded sector prompt with a generic `services/llm.py::generate_narration(prompt)` and an auto-registering `app/narration/` package (`@register_narrator`, `run_narrations` in `registry.py`, mirroring `app/metrics/`). `AnalyzeResponse.narration` holds one entry per insight; calls are sequential.
+**Rejected:**
+- One combined prompt for all insights — `docs/INSIGHTS.md` closed each insight with its own draft prompt.
+- Concurrent narrator calls from day one — simpler with one narrator, and `NarratorFn` wouldn't change to add them later.
+**Why:** Adding an insight is one new file; sequential adds ~30 s worst case per narrated insight, to revisit once multi-insight latency is measured.
+**Source:** `docs/INSIGHTS.md` §1; `app/narration/sector_exposure.py`.
 
 ## Narration modules follow one fixed internal shape, defined in code rather than restated here
 **Date:** 2026-09-27
-**Chose:** Every `app/narration/<insight>.py` follows the same internal structure — not just the external `build_prompt`/`narrate` signature already decided on 2026-09-26, but the shape inside each file too. **The mechanical spec itself lives in `app/narration/__init__.py`'s module docstring, not here** — before writing a new narration module, read that docstring first. Treat it as the default to follow whenever possible, not as a menu: if a new insight genuinely can't fit the shape as written, that's a question for the user before writing the code, with the justification stated — not a silent per-insight variation.
-**Rejected:** Leaving each narration module free to structure its own formatting code however it wants, as long as it exposes `build_prompt`/`narrate` — rejected because `sector_exposure.py` (2026-09-26) and `overlap.py` (2026-09-27) converged on the same shape by imitation anyway, which is what surfaced that it wasn't actually written down. Also rejected: writing the shape's specifics out in this entry — a spec restated as prose here would drift from the real one in code the first time an insight needs a legitimate variation, and this log's entries are never rewritten, so keeping the two in sync would mean an ever-growing chain of "Superseded" notes for what is a code-style detail, not a re-decision. Also rejected: pointing at `sector_exposure.py` itself as "the thing to copy" — that forces whoever reads it to reverse-engineer which parts are the shared shape and which are sector_exposure-specific; `__init__.py`'s docstring already draws that line explicitly.
-**Reasoning:** The convention needs to be dead simple for a future session to copy without interpretation — that means living where it's mechanically checked against reality (the code itself), not in a second, driftable description. Pointing at it from here instead of restating it works because `docs/DECISIONS.md` is one of the files a new session already reads at the start of any task (see CLAUDE.md's "Workflow"), so the pointer itself is reliably seen even though the spec's content isn't duplicated into it.
-**Source:** This session (2026-09-27); `app/narration/__init__.py`; `app/narration/sector_exposure.py`, `app/narration/overlap.py`.
+**Chose:** Every `app/narration/<insight>.py` follows one internal structure, specified in the docstring of `app/narration/__init__.py`, not here; if an insight can't fit it, ask the user first, with the justification.
+**Rejected:**
+- Free structure per module as long as `build_prompt`/`narrate` exist — `sector_exposure.py` and `overlap.py` converged on one shape by imitation anyway.
+- Writing the spec out in this entry — it would drift from the code.
+- Pointing at `sector_exposure.py` as the file to copy — the reader couldn't tell the shared shape from what is sector-specific.
+**Source:** `app/narration/__init__.py`, `sector_exposure.py`, `overlap.py`.
 
 ## Valuation narration scoped to P/E only; company-level P/E distribution and extremes added alongside the existing ETF-level ratios
 **Date:** 2026-09-17
-**Chose:** Add company-level P/E data (`pe_distribution` — fixed-width bins up to a cap plus one open "50+" bucket, `median_pe`, `companies_with_pe`/`companies_without_pe` — and `pe_extremes` — top-5 cheapest/most expensive companies by P/E, each carrying `total_exposure`/`pct_of_portfolio`) to `valuation`, fetched from `market_data_provider.py::fetch_company_profile` (the same call already used for `sector`, so no extra fetch cost). Narration scope decided as **P/E only**: `pb`/`ps`/`pcf` and the ETF-level `spread`/style-outlier angle stay in the dataset, computed and available, but are not narrated for now.
-**Rejected:** Narrating all 4 ratios (P/E, P/B, P/S, P/CF) — repeating the same cheap/expensive verdict once per ratio would be redundant, not more informative, since P/E is already the most widely understood of the 4. Also rejected: dropping `pb`/`ps`/`pcf`/`spread` from the response entirely — kept as extra data in case narration extends to them or to ETF-level style-outlier framing later, so no re-design would be needed, just a decision to start narrating them.
-**Reasoning:** P/E alone already answers "is this portfolio paying a premium (growth) or trading cheap (value)," and median P/E (company-level) resists being pulled by a few very expensive companies the way the ETF-level dollar-weighted average does — the gap between the two is itself informative, not a bug.
-**Source:** PROGRESS.md 2026-09-17 (commits `fe7b3e8`, `70d2f9e`); `docs/INSIGHTS.md` §5 "Valuation profile".
-**Superseded 2026-10-03:** the "kept available but not narrated" part is reversed: `pb`/`ps`/`pcf`, `by_etf` and `spread` were removed. See "Valuation reduced to P/E only" at the top of this file.
+**Chose:** Add company-level P/E to `valuation` (`pe_distribution` with median and counts, `pe_extremes` with the top-5 cheapest and priciest), from `fetch_company_profile`. Narration scope: P/E only.
+**Rejected:**
+- Narrating all four ratios — the same cheap/expensive verdict once per ratio is redundant.
+- Dropping `pb`/`ps`/`pcf`/`spread` from the response — kept then, in case narration extended to them.
+**Why:** The company-level median resists a few very expensive companies; the gap with the ETF-level weighted P/E is informative.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commits `fe7b3e8`, `70d2f9e`); `docs/INSIGHTS.md` §5.
+**Superseded 2026-10-03 (in part):** `pb`/`ps`/`pcf`, `by_etf` and `spread` were removed; see "Valuation reduced to P/E only".
 
 ## Asset class rankings replaced by top-5 + rest breakdowns
 **Date:** 2026-09-17
-**Chose:** Replace the original `bond_ranking`/`cash_ranking`/`preferred_ranking` fields (bare, unordered-value ETF lists) with `bond_breakdown`/`cash_breakdown`/`preferred_breakdown` — each a top-5-by-dollar-amount list plus one aggregated "rest" entry, both already carrying the dollar amount and % share of that category.
-**Rejected:** Keeping the original rankings alongside the new breakdowns — the breakdowns strictly supersede them (same ordering, plus the amount/% the old fields didn't have), so nothing would read the old rankings anymore; keeping both would just be dead data.
-**Reasoning:** the breakdowns exist to answer a specific follow-up ("why do I have so much in bonds/cash/preferred") on demand — a top-N-plus-rest shape gives that answer directly, with the numbers narration needs already attached, instead of a bare list the LLM would have to reason about unaided.
-**Source:** PROGRESS.md 2026-09-17 (commit `2b5bc2c`); `docs/INSIGHTS.md` §4 "Asset class split".
+**Chose:** Replace `bond_ranking`/`cash_ranking`/`preferred_ranking` with `*_breakdown`: a top-5 by dollar amount plus one aggregated "rest" entry, each with amount and % share.
+**Rejected:**
+- Keeping the rankings next to the breakdowns — the breakdowns strictly supersede them, so the old fields would be dead data.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commit `2b5bc2c`); `docs/INSIGHTS.md` §4.
 
 ## Holding concentration rebuilt as a fair-share overweight level, replacing the fixed threshold_pct
 **Date:** 2026-09-17
-**Chose:** Replace `concentration.threshold_pct` (a fixed % cutoff) with `portfolio_overweight_level`/`sector_overweight_level` — Python compares a holding's real USD exposure against a fair-share baseline (that universe's total USD divided by how many distinct holdings are in it — the whole portfolio for the first field, just that sector for the second) and classifies it: under 2x fair share is `"normal"`, 2x–3x is `"moderate"` (border included), 3x or more is `"high"` (border included).
-**Rejected:** Keeping a fixed percentage threshold — it would flag a portfolio concentrated in very few holdings on purpose just for being small, regardless of whether that concentration is actually disproportionate given how many holdings exist.
-**Reasoning:** relative-to-fair-share is deliberately not a fixed %, so the same mechanism scales correctly whether the portfolio holds 5 companies or 500 — same reasoning later reused for sector-level concentration (see the entry below, 2026-09-18).
-**Source:** PROGRESS.md 2026-09-17 (commit `ff29dd7`); `docs/INSIGHTS.md` §3 "Holding concentration".
+**Chose:** Replace `concentration.threshold_pct` with `portfolio_overweight_level`/`sector_overweight_level`: USD exposure vs fair share (universe total ÷ distinct holdings); under 2x `normal`, 2x–3x `moderate`, 3x+ `high`.
+**Rejected:**
+- A fixed percentage threshold — it flags a deliberately concentrated small portfolio just for being small, whatever its number of holdings.
+**Why:** Relative to fair share it scales from 5 to 500 holdings; reused for sectors (2026-09-18).
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commit `ff29dd7`); `docs/INSIGHTS.md` §3.
 
 ## Sector concentration rebuilt as a fair-share level; the hardcoded 11-sector reference list lives in sector_exposure.py, not the yfinance-isolation layer
 **Date:** 2026-09-18
-**Chose:** Two changes to `sector_exposure.py`, done together as part of closing the last of the 5 insights: (1) `concentration_level` ("normal"/"moderate"/"high") **replaces** `is_concentrated`/`CONCENTRATION_THRESHOLD_PERCENT` entirely — same fair-share mechanism as `concentration.py` (a sector's USD exposure vs. `total_usd / sectors actually present`), but with stricter, named-constant multipliers (`SECTOR_MODERATE_MULTIPLIER = 1.5`, `SECTOR_HIGH_MULTIPLIER = 2.0`, vs. concentration's 2x/3x) since there are at most 11 possible sectors rather than potentially hundreds of holdings. (2) A new `missing_sectors` field (plain list of names, no percentages) detects sectors the portfolio has zero exposure to, using a hardcoded reference list of yfinance's own 11 sector names (`KNOWN_SECTORS`, copied from `yfinance.const.SECTOR_INDUSTY_MAPPING` keys, yfinance 1.3.0) — placed directly in `sector_exposure.py`, not `market_data_provider.py`. Since `concentration_level` replaces a field `app/services/llm.py::_build_prompt` already reads in a live, wired prompt, `llm.py` was updated too (marks `[MODERADO]`/`[ALTO]` instead of `[CONCENTRADO]`, drops the fixed-% explanation from the prompt text) — the one deliberate exception to this session's "don't touch llm.py" rule for everything else.
-**Rejected:** Keeping `is_concentrated` untouched and adding `concentration_level` alongside it (the pattern used for every other insight this session, e.g. asset_class/valuation keeping old fields and adding new ones) — rejected specifically here because it would leave two overlapping, differently-computed concentration signals on the same insight, when the explicit goal was full alignment with the other 4 insights' single-mechanism shape. Also rejected: putting `KNOWN_SECTORS` in `market_data_provider.py` (the yfinance-isolation layer) — considered first, on the reasoning that its values originate from yfinance. Rejected in favor of keeping it in `sector_exposure.py` because it's insight-specific reference/business-logic data (same category as a threshold constant, not a live API call), matching where `CONCENTRATION_THRESHOLD_PERCENT` already lived in that same file. Also rejected: importing `yfinance.const.SECTOR_INDUSTY_MAPPING` live at runtime — it's an internal implementation detail of the library, not a stable public API, and could change silently on a version bump.
-**Reasoning:** the user flagged that neither a fixed threshold nor a fair-share-among-present-sectors check alone answers "which sectors is this portfolio ignoring entirely" — a portfolio can look fine by only evaluating what it holds. Coverage (missing sectors) and concentration (too much in one sector) are two distinct signals, not one. On yfinance: the user is explicitly not committed to staying on yfinance long-term ("no sé hasta qué punto vamos a seguir casados con yfinance"), so isolating anything sourced from it seemed right at first — but the user judged that for *this* constant, keeping insight-specific logic next to the insight that uses it mattered more than that isolation, since it's not a live call this module makes, just a reference table its own calculation needs.
-**Source:** This session (2026-09-18), closing the sector_exposure insight — the last of the 5 in the "close the data layer before Fase 2" block of work.
+**Chose:** In `sector_exposure.py`, `concentration_level` replaces `is_concentrated` (fair share over the sectors present; 1.5x/2.0x as named constants), and `missing_sectors` comes from a hardcoded `KNOWN_SECTORS` of yfinance's 11 sector names.
+**Rejected:**
+- Keeping `is_concentrated` next to `concentration_level` — two overlapping, differently computed signals on one insight.
+- `KNOWN_SECTORS` in `market_data_provider.py` — it is insight-specific reference data, like a threshold; the user preferred it next to its use.
+- Importing `yfinance.const.SECTOR_INDUSTY_MAPPING` at runtime — an internal detail, not a stable public API.
+**Why:** Coverage (sectors ignored entirely) and concentration are distinct signals; a portfolio can look fine by evaluating only what it holds.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-18, closing `sector_exposure`, the last of the 5 insights.
 
 ## Portfolio-wide overlap measured as a headline %, not pairwise ETF comparison
 **Date:** 2026-09-18
-**Chose:** `overlap.overall_overlap_pct` — % of the portfolio's total USD sitting in companies held by 2+ ETFs at once — as the single portfolio-level redundancy number, plus `overlap_by_etf[].above_portfolio_average` (a boolean per ETF, comparing its existing `retained_if_removed_pct` against that new baseline — not a fixed cutoff, and able to flag more than one ETF). Also added `SharedHolding.exposure_pct_by_etf`, the dollar split of a shared holding re-expressed as % of that holding's own total, to back a per-holding pie chart.
-**Rejected:** Pairwise ETF-vs-ETF comparison (and any portfolio-wide score built by aggregating pairwise numbers) — both miss the case where an ETF's overlap is spread thin across many other ETFs rather than concentrated in one pair (e.g. 80% covered overall, but no single other ETF individually covers even 10% of it). The existing `retained_if_removed_pct` already avoids this trap by summing coverage from all other ETFs combined per holding, not per pair, so it was kept as the base metric rather than replaced.
-**Reasoning:** the user proposed pairwise comparison first, as the most intuitive framing ("how similar is ETF A to ETF B"), but rejected it once the distributed-overlap blind spot was worked through with a concrete example. `overall_overlap_pct` was chosen over averaging `overlap_by_etf`'s per-ETF numbers because "if this ETF were sold" doesn't add up cleanly across ETFs into one portfolio-wide figure, while a plain "% of dollars in shared companies" does, and responds intuitively as ETFs are added or removed while shaping a portfolio.
-**Source:** PROGRESS.md 2026-09-18 (commit `ebbd7d4`); `docs/INSIGHTS.md` §2 "Overlap between ETFs".
+**Chose:** `overlap.overall_overlap_pct` (% of total USD in companies held by 2+ ETFs) is the one portfolio-level redundancy number, with `overlap_by_etf[].above_portfolio_average` and `SharedHolding.exposure_pct_by_etf` for a per-holding pie.
+**Rejected:**
+- Pairwise ETF-vs-ETF comparison, or a score built from pairs — it misses overlap spread thin across many ETFs.
+- Averaging the per-ETF numbers — "if this ETF were sold" doesn't add up across ETFs; a plain % of dollars in shared companies does.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-18 (commit `ebbd7d4`); `docs/INSIGHTS.md` §2.
 
 ## Centralize per-ETF market data fetch in build_context instead of inside each metric's compute()
 **Date:** 2026-09-16
-**Chose:** A generic `_fetch_by_etf(etfs, fetch)` helper in `metrics/context.py` that prefetches `asset_classes`/`equity_holdings`/`fund_operations` for every ETF in the portfolio once, inside `build_context`; `asset_class`, `valuation` and `expense_ratio` now read those dicts off `ctx` instead of calling `market_data.py` themselves. Also moved `get_all_holdings`/`weight_by_exposure` out of `market_data.py` into `context.py` as private helpers (`_build_holdings`/`_weight_by_exposure`) — they were merge/aggregation logic, not fetching, and their only caller was already `build_context`.
-**Rejected:** leaving fetch scattered as it was — each of those 3 metrics calling its own `get_X` inside `compute()`. That was the existing pattern, but it broke consistency with `sectors`/`concentration`/`overlap`, which already receive everything pre-built in `ctx`, and spread fetch orchestration across 4 files instead of one. Also rejected: merging `services/` and `metrics/` into a single folder, which was the option the user explicitly asked to evaluate.
-**Reasoning:** came out of an architecture evaluation the user asked for directly, on whether `app/services/market_data.py` and `app/metrics/` should be merged into one place. Conclusion: the split itself is sound (services = external I/O boundary, metrics = computation), matching the direction the README already flags as a "known pending item" (formalizing the boundary further, not removing it). The actual problem was two concrete places where the fetch/compute line wasn't respected — this decision closes both. A third point found in the same evaluation (the reverse dependency `services/llm.py` → `metrics/sector_exposure.py`) was explicitly left out of scope: `llm.py` is going to be replaced entirely later.
-**Source:** This session (2026-09-16), architecture evaluation requested directly by the user.
+**Chose:** `_fetch_by_etf` in `metrics/context.py` prefetches each ETF's data once inside `build_context`; metrics read it from `ctx` (`fund_operations`/`expense_ratio` removed 2026-10-03). `get_all_holdings`/`weight_by_exposure` moved there as private helpers.
+**Rejected:**
+- Each metric calling its own `get_X` in `compute()` — inconsistent with `sectors`/`concentration`/`overlap`, and fetch orchestration spread over 4 files.
+- Merging `services/` and `metrics/` into one folder — the split (external I/O vs computation) is sound; the user asked to evaluate it.
+**Source:** architecture evaluation requested by the user, 2026-09-16.
 
 ## ETF exclusion reason distinguishes not_found from fetch_error, including a plain HTTP 404
 **Date:** 2026-09-14
-**Chose:** Two typed exceptions (`ETFNotFoundError`, `ETFFetchError`) in `market_data_provider.py`, with a shared classifier (`_classify_fund_data_error`) that treats both a `YFDataException` and an HTTP 404 response as "not found," using a `getattr`-chained check that can't crash on an exception with no `.response` attribute at all (verified against a timeout, a `response=None` exception, an HTTP 500, and the real 404).
-**Rejected:** classifying only by `YFDataException` — the first implementation did this and, tested against a genuinely nonexistent ticker, misclassified it as `fetch_error`: yfinance raises a raw `curl_cffi.requests.exceptions.HTTPError` for "ticker doesn't exist," not `YFDataException` (which only fires for a valid ticker that just isn't a fund, e.g. a stock).
-**Reasoning:** the whole point of the not_found/fetch_error split is telling the user "this ticker doesn't exist" apart from "we couldn't reach yfinance right now" — getting the actual not-found case wrong would have defeated the feature silently (no crash, just a misleading label).
-**Source:** PROGRESS.md 2026-09-14.
+**Chose:** Typed `ETFNotFoundError`/`ETFFetchError` in `market_data_provider.py`; `_classify_fund_data_error` treats both `YFDataException` and an HTTP 404 as not found, safely when the exception has no `.response`.
+**Rejected:**
+- Classifying only by `YFDataException` — a nonexistent ticker raises a raw `curl_cffi` `HTTPError`, so it was misclassified as `fetch_error`.
+**Why:** A wrong label would silently defeat the split between "doesn't exist" and "couldn't reach yfinance".
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-14.
 
 ## etf_usd_exposure computed as quantity × etf_price, not summed from ExposureBySymbol
 **Date:** 2026-09-14
-**Chose:** Derive each ETF's real USD exposure from the portfolio's `quantity` and the ETF's `etf_price` (both already available), used to weight the `asset_class`, `valuation`, and `expense_ratio` metrics.
-**Rejected:** summing `exposure_by_etf` across `ExposureBySymbol` — the more obvious reuse of already-computed data, but `ExposureBySymbol` only covers yfinance's top-10 holdings per ETF, so it systematically underestimates a fund's real position size.
-**Reasoning:** caught during plan review, before implementation. The two numbers can diverge a lot (a fund's top-10 often covers a small fraction of its real composition), and the bug would have been silent — no crash, just every USD-weighted percentage quietly wrong.
-**Source:** PROGRESS.md 2026-09-14.
+**Chose:** Each ETF's real USD exposure is `quantity` × `etf_price`, used to weight the `asset_class`, `valuation` and `expense_ratio` metrics (`expense_ratio` removed 2026-10-03).
+**Rejected:**
+- Summing `exposure_by_etf` — it only covers yfinance's top-10 holdings per ETF, so every USD-weighted percentage would be quietly wrong.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-14; caught in plan review.
 
 ## Metrics run through a shared context and an auto-registering decorator, not main.py-orchestrated calls
 **Date:** 2026-09-14
-**Chose:** An `app/metrics/` package where each module registers a `compute(ctx)` function via `@register_metric`, discovered automatically at import time via `pkgutil.iter_modules` (no hand-maintained import list); every metric receives the same `MetricContext` built once per request rather than each other's output; a metric's returned dict merges flat into the top-level response instead of nesting under its registration name; a metric that raises is isolated and marked unavailable in `metrics_status`, without taking down the rest of `/analyze`.
-**Rejected:** a hand-maintained import list in `__init__.py` (defeats the point of not touching a central file to add a metric); piping each metric's output into the next progressively (none of the 5 insights actually depend on another's output — they only share the same base data, so chaining would just couple execution order for no reason); nesting every result under its registration key (breaks for `overlap`, which needs two sibling top-level keys: `overlap` and `overlap_by_etf`); letting one metric's exception crash `/analyze` (a broken new metric shouldn't take down sector exposure, which already worked before this change).
-**Reasoning:** matches the project's existing tolerance for partial failure (`analysis.available`, stale-cache-on-fetch-failure) and keeps `main.py` genuinely ignorant of which metrics exist, per the explicit requirement that adding a metric touch no other file.
-**Source:** PROGRESS.md 2026-09-14.
+**Chose:** `app/metrics/` modules register `compute(ctx)` via `@register_metric`, discovered with `pkgutil.iter_modules`. Every metric gets the same per-request `MetricContext`; results merge flat into the response; a metric that raises is isolated and marked unavailable in `metrics_status`.
+**Rejected:**
+- A hand-maintained import list — it defeats adding a metric without touching a central file.
+- Piping each metric's output into the next — none depends on another's output, so it would only couple execution order.
+- Nesting results under the registration key — it breaks `overlap`, which needs two sibling top-level keys.
+- Letting one metric's exception crash `/analyze` — a broken new metric shouldn't take down `sector_exposure`.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-14.
 
 ## Disk-backed cache behind a swappable backend, lazy refresh, stale-on-error
 **Date:** 2026-09-03
-**Chose:** One JSON file per cache (`etf_holdings.json`, `sectors.json`) behind a `CacheBackend` Protocol (`get` / `get_stale` / `set`); on-demand population (no warming); on a failed refetch of an expired entry, serve the stale value and log a warning instead of failing.
-**Rejected:** SQLite / Redis / a containerized DB (premature for a single-user local MVP — the Protocol keeps that swap cheap later); a cron cache-warming job (deferred to multi-user deploy); returning 502 when a refetch errors (slightly stale data beats a hard failure for this use case).
-**Reasoning:** The pain was re-hitting yfinance on every `/analyze` (minutes per run) while iterating the LLM prompt, where the market data doesn't change. A flat JSON file is the simplest thing that survives restarts; the Protocol seam means `market_data.py` never changes when the backend does.
-**Source:** PROGRESS.md 2026-09-03 "Cache en disco de holdings de ETF y lookups de sector".
+**Chose:** One JSON file per cache (`etf_holdings.json`, `sectors.json`) behind a `CacheBackend` Protocol (`get`/`get_stale`/`set`), populated on demand; on a failed refetch of an expired entry, serve the stale value and log a warning.
+**Rejected:**
+- SQLite / Redis / a containerized DB — premature for a single-user local MVP, and the Protocol keeps the swap cheap.
+- A cron cache-warming job — deferred to a multi-user deploy.
+- A 502 when a refetch errors — slightly stale data beats a hard failure here.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-03.
 
 ## Isolate the yfinance coupling in a provider module, defer the formal interface
 **Date:** 2026-09-03
-**Chose:** Move every yfinance-touching call into `app/services/market_data_provider.py` as plain module functions (`fetch_etf_holdings`, `fetch_sector`) that return the project's normalized shapes.
-**Rejected:** A formal `MarketDataProvider` ABC/Protocol with more than one implementation, and a richer data contract (full holdings instead of yfinance's top-10) — both deferred until a replacement data source is actually chosen.
-**Reasoning:** The cache must not depend on yfinance's response format. A module seam delivers that decoupling now; the abstraction layer is only worth building against a real second implementation.
-**Source:** PROGRESS.md 2026-09-03 (same entry).
+**Chose:** Every yfinance call lives in `app/services/market_data_provider.py` as plain functions (`fetch_etf_holdings`, `fetch_sector`) returning the project's normalized shapes.
+**Rejected:**
+- A formal `MarketDataProvider` ABC/Protocol with several implementations, or a richer contract (full holdings) — deferred until a replacement source is chosen.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-03 (same entry).
 
 ## Vanilla static frontend served by the API; blocking LLM call offloaded to a threadpool
 **Date:** 2026-09-01
-**Chose:** Hand-written `index.html` / `style.css` / `app.js` under `app/static/`, served same-origin by FastAPI (no CORS, no build step); the sync `analyze_with_llm` call wrapped in `await run_in_threadpool(...)`.
-**Rejected:** An SPA framework with a build pipeline (overkill for a CSV upload plus a two-column table); rewriting `llm.py` as async or adopting an async Ollama client (would couple the LLM layer to the event loop for no gain at this scale).
-**Reasoning:** Keep the surface minimal and `llm.py` a plain sync module; the AnyIO threadpool (~40 threads) is enough to stop one blocking Ollama call from freezing the event loop.
-**Source:** PROGRESS.md 2026-09-01 "LLM en threadpool + frontend estático mínimo".
+**Chose:** Hand-written `index.html`/`style.css`/`app.js` under `app/static/`, served same-origin by FastAPI (no CORS, no build step); the sync `analyze_with_llm` call wrapped in `await run_in_threadpool(...)`.
+**Rejected:**
+- An SPA framework with a build pipeline — overkill for a CSV upload and a two-column table.
+- An async `llm.py` or Ollama client — it would couple the LLM layer to the event loop for no gain at this scale.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-01.
 
 ## Qualitative analysis via a local Ollama model, always connected externally
 **Date:** 2026-08-27
-**Chose:** Call Ollama through `ollama.Client(host=OLLAMA_HOST, timeout=30)` with `OLLAMA_MODEL`, both env vars read per request; the Dockerfile builds the app only and never bundles Ollama; a broad `except Exception` returns `analysis.available: false` so `/analyze` still answers 200.
-**Rejected:** A hosted LLM API (OpenAI etc.) — wanted local and free, no per-call cost; bundling the model into the app image — app and model are meant to run on separate machines; letting an LLM failure propagate to the route — the numeric analysis is still useful without the summary.
-**Reasoning:** The LLM is an enhancement, not a dependency of the core pipeline; an external connection keeps the app image small and portable.
-**Source:** PROGRESS.md 2026-08-27 "Cierre del MVP: análisis con LLM (Ollama)…".
+**Chose:** `ollama.Client(host=OLLAMA_HOST, timeout=30)` with `OLLAMA_MODEL`, both env vars read per request; the Dockerfile builds the app only; a broad `except Exception` returns `analysis.available: false` so `/analyze` still answers 200.
+**Rejected:**
+- A hosted LLM API (OpenAI etc.) — wanted local and free, no per-call cost.
+- Bundling the model into the app image — app and model are meant to run on separate machines.
+- Letting an LLM failure propagate to the route — the numeric analysis is still useful without the summary.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-08-27.
 
 ## Concentration threshold as a Python constant; no concrete ticker recommendations
 **Date:** 2026-08-27
-**Chose:** A `CONCENTRATION_THRESHOLD_PERCENT = 35.0` constant in `llm.py`; the prompt is deliberately written not to recommend specific tickers/ETFs.
-**Rejected:** Recommending concrete rebalancing instruments — would need a per-sector instrument catalog that doesn't exist yet.
-**Reasoning:** Keep the tunable risk criterion in code where it's visible and testable; scope the LLM to qualitative direction only. Fuller deterministic/LLM split — not asking the model to rank or check the threshold at all — is documented direction on the `llm/prompt-and-agents` branch, not yet done: the current prompt still asks the model to flag the threshold. — *Resolved 2026-09-16: `is_concentrated` is now computed in `sector_exposure.py`, and the prompt only interprets sectors already flagged, without judging the threshold itself. See PROGRESS.md 2026-09-16.* — *Superseded 2026-09-18: the fixed `CONCENTRATION_THRESHOLD_PERCENT` (a flat 35% of the whole portfolio) was itself replaced by `concentration_level`, a fair-share comparison against the sectors actually present — see the "Sector concentration rebuilt as a fair-share level..." entry above.*
-**Source:** PROGRESS.md 2026-08-27; see also 2026-09-01.
+**Chose:** A `CONCENTRATION_THRESHOLD_PERCENT = 35.0` constant in `llm.py`; the prompt is written not to recommend specific tickers/ETFs.
+**Rejected:**
+- Recommending concrete rebalancing instruments — it would need a per-sector instrument catalog that doesn't exist.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-08-27; see also 2026-09-01.
+**Resolved 2026-09-16:** `is_concentrated` is computed in `sector_exposure.py`; the prompt only interprets flagged sectors.
+**Superseded 2026-09-18:** the fixed 35% threshold was replaced by `concentration_level`; see "Sector concentration rebuilt as a fair-share level".
 
 ## TypedDicts for the pipeline shapes, incremental non-strict mypy
 **Date:** 2026-08-21
-**Chose:** A `TypedDict` for every dict shape flowing through `/analyze` (`Position` → `RawHolding` → `Holding` → `ExposureBySymbol` → `SectorExposure`) in `app/types.py`; mypy with `ignore_missing_imports = true` and `disallow_untyped_defs = false`.
-**Rejected:** dataclasses or Pydantic models — the pipeline passes plain dicts straight from `df.to_dict()` and `{**raw, ...}` merges, so switching types would change runtime data flow; strict whole-project mypy — too heavy for an MVP.
-**Reasoning:** Type the shapes that already exist without touching runtime; let mypy validate only where annotations are present and grow coverage incrementally.
-**Source:** PROGRESS.md 2026-08-21 "Tipado del pipeline de /analyze con TypedDicts + CI".
+**Chose:** A `TypedDict` for every dict shape flowing through `/analyze` (`Position` → … → `SectorExposure`) in `app/types.py`; mypy with `ignore_missing_imports = true` and `disallow_untyped_defs = false`.
+**Rejected:**
+- Dataclasses or Pydantic — the pipeline passes plain dicts (`df.to_dict()`, `{**raw, ...}`), so switching would change the runtime data flow.
+- Strict whole-project mypy — too heavy for an MVP.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-08-21.
 
 ## Test pipeline logic in isolation with mocked providers
 **Date:** 2026-08-23
-**Chose:** Unit-test the four pipeline functions with hand-built CSVs/dicts; mock `get_etf_holdings` / `get_sector` via `monkeypatch.setattr` on the `market_data` module; compare dollar amounts with `pytest.approx`.
-**Rejected:** Integration tests against the live yfinance API, or the `/analyze` route via FastAPI `TestClient` — slow, network-dependent, non-deterministic.
-**Reasoning:** Fast, deterministic feedback on the parsing/aggregation logic, which is where the bugs are. Partially extended 2026-09-08: the disk-cache orchestration got integration-style tests, still with a mocked provider.
-**Source:** PROGRESS.md 2026-08-23 "Tests unitarios del pipeline de /analyze"; 2026-09-08.
+**Chose:** Unit-test the four pipeline functions with hand-built CSVs/dicts, mocking `get_etf_holdings`/`get_sector` via `monkeypatch.setattr`; dollars compared with `pytest.approx`. Extended 2026-09-08 with cache-orchestration tests, still with a mocked provider.
+**Rejected:**
+- Integration tests against live yfinance, or `/analyze` via `TestClient` — slow, network-dependent, non-deterministic.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-08-23; 2026-09-08.
