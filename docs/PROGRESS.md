@@ -2,19 +2,18 @@
 
 ## Next
 
-Primero #29: decidir cómo informa `/analyze` que los datos están degradados
-(ETFs que se descartan en silencio de un dataset, caché viejo servido sin
-avisar, 502 genérico) y aplicarlo. Incluye tres casos de P/E ya verificados:
-P/E = 0 o vacío descarta el ETF sin dejar rastro, y P/E = NaN rompe toda la
-respuesta (detalle en `docs/SLIMMING_REVIEW_PLAN.md`, etapa 2, y como
-comentario en #29). Después sigue #31 (revisión de simplificación; el plan
-vive en `docs/SLIMMING_REVIEW_PLAN.md`): ya están hechos A (helper de caché),
-C (valuation solo con P/E) y D (sin expense_ratio); faltan K, E y F, y los
-hallazgos a verificar que merezcan issue. Después #32: Ollama trunca sin avisar
-el prompt de concentración (~10 mil tokens contra un contexto de 4096);
-condiciona lo que se juzgue en #20 y #21. #30 queda a continuación.
+Terminar #31 (revisión de simplificación de la app); el plan vive en
+`docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
+(valuation solo con P/E) y D (sin expense_ratio). Siguen, en este orden: K
+(tipos duplicados en `types.py`), E (sacar `ctx["portfolio"]`), F (unificar el
+helper de nivel de sobre-exposición), L junto con #32 (fixtures sintéticos y
+preview con el tamaño real del prompt de concentración; Ollama lo trunca sin
+avisar, ~10 mil tokens contra un contexto de 4096), mantenimiento menor (N, P,
+Q, R; O espera a #16) y, al final, decidir qué hallazgos "a verificar" del plan
+merecen un issue. G, H y J se dejan como están salvo que molesten. #29 y #30
+quedan para otra sesión, una vez completo #31.
 
-Synced at: 2a1983d
+Synced at: 54aa42f
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
