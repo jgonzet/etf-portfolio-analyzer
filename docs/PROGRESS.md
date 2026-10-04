@@ -69,3 +69,47 @@ El plan `docs/SLIMMING_REVIEW_PLAN.md`: siete etapas de lectura (mapa general, d
 
 - Cerrado por esta unidad: #31.
 - Creados: #34 (servidor trabado por `build_context` y caché sin candado), #35 (archivos subidos inválidos con un 400 claro) y #36 (lista de seguimiento de hallazgos menores).
+
+## 2026-10-04 — `/analyze` informa los datos degradados con `data_status` e `issues` (#29)
+
+### Purpose
+
+Que quien consume la respuesta de `/analyze` sepa cuándo un resultado se calculó con datos incompletos o viejos. Antes, tres situaciones no dejaban rastro: un dataset por ETF descartado en silencio, un caché vencido servido sin aviso, y un 502 genérico que no decía el motivo de cada ETF.
+
+### Input
+
+El portfolio subido (CSV) y las respuestas de Yahoo Finance, o el caché en disco cuando Yahoo falla.
+
+### Output
+
+- La respuesta trae siempre `data_status` (`ok` o `degraded`) e `issues`, una lista vacía cuando todo salió bien. `excluded_etfs` ya no existe: es un tipo más de issue.
+- Cada issue nombra el ETF que lo causó y tiene un `code`: `etf_excluded` (con `reason`: `not_found`, `fetch_error` o `no_holdings`), `dataset_omitted` o `stale_cache` (con `age_days`). Hay como máximo uno por `code`, ETF y dataset, aunque el ticker se repita en el portfolio.
+- El 502 por falta de holdings trae `{message, data_status, issues}`. El 502 por una excepción inesperada trae solo `message`, genérico; la excepción va al log.
+
+### Logic
+
+1. `build_context` crea una lista `issues` por pedido y la pasa a cada llamada que puede fallar. Los tres getters de `market_data.py` la reciben como parámetro obligatorio, para que un fetch nuevo no pueda olvidarse de reportar.
+2. `_build_holdings` agrega `etf_excluded` cuando un ETF falla o no entrega holdings; `_fetch_by_etf` agrega `dataset_omitted` cuando falla `asset_classes` o `equity_holdings` de un ETF.
+3. `_cached_fetch` (y `get_company_profile`, que tiene su propio flujo por el "Unknown") agrega `stale_cache` cuando sirve la copia vencida porque el refetch falló; para los perfiles de empresa el `dataset` es `company_profiles` y el `etf` es el ETF cuyos holdings los usaron. La antigüedad sale de `JsonFileCache.age_seconds`, que lee el `ts` que el caché ya guardaba.
+4. `main.py` calcula `data_status` (`degraded` si hay al menos un issue) y lo arma junto con la lista en la respuesta o en el cuerpo del 502.
+5. `build_context` deja una sola copia por `code`/ETF/dataset: un ticker repetido se pide una vez por posición y repetiría el mismo issue.
+6. Ningún issue lleva texto de excepciones; ese detalle va solo al log de la app. Lo mismo vale para `metrics_status[...].reason`: una métrica que falla con algo distinto de `MetricUnavailableError` (la excepción de sus mensajes propios) muestra un mensaje genérico.
+
+### Important assumptions
+
+- La forma es el contrato para los consumidores: la narración (#17) y el frontend nuevo (#16) la leerán; ambos issues se actualizaron para eso. Hoy nadie la lee.
+- Un mismo ETF puede aparecer en más de un issue (por ejemplo `stale_cache` y después `etf_excluded`).
+- No cubierto: una búsqueda de sector que falla sin nada en caché devuelve "Unknown" sin avisar (#30); no se corrió `scripts/smoke_test.py` (necesita Yahoo y Ollama reales).
+- Además se cerraron cuatro huecos del camino de fallo: un ETF con holdings vacíos ahora se excluye con `no_holdings`; un archivo de caché corrupto avisa en el log; `fetch_etf_holdings` clasifica un fallo de `.info` y rechaza un ETF sin precio (después de mirar `funds_data`, para no confundir un ticker inexistente con un fallo transitorio).
+
+### Location
+
+- Forma de los datos: `app/types.py` (`DataStatus`, `DataIssue` y sus tres variantes, `AnalyzeError`). Decisión: `docs/DECISIONS.md` (2026-10-04).
+- Código: `app/metrics/context.py`, `app/metrics/registry.py`, `app/services/market_data.py`, `app/services/market_data_provider.py`, `app/services/cache.py`, `app/main.py`; `scripts/smoke_test.py` y `README.md` ajustados.
+- Commits: ver el log desde `4faf7bc`; los de código y tests son los que no llevan el prefijo `docs:`.
+
+### Tests
+
+- 170 tests verdes (eran 149) y `uv run mypy app/` sin errores. Tests nuevos: `age_seconds`; el issue `stale_cache` con su antigüedad (ETF y perfil de empresa) y el caso de caché fresco sin issues; la respuesta `ok`/`degraded` y los dos 502 del endpoint; `no_holdings`; la deduplicación de issues; la razón genérica de `metrics_status`; el caché corrupto con y sin archivo; y `fetch_etf_holdings` (precio, ticker inexistente y `.info` que falla), en `tests/test_market_data_provider.py`.
+- Un test existente atrapó un error propio durante el trabajo: la lista de issues se copiaba antes de los fetch de `asset_classes`/`equity_holdings`, y perdía sus issues.
+- Los casos reales se corrieron con el proveedor falseado y sin red: portfolio sano, ticker inexistente, dataset que falla, caché de 5 días con Yahoo caído, y ningún ETF disponible.

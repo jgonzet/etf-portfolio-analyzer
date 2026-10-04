@@ -65,7 +65,7 @@ Every yfinance lookup is cached on disk, one JSON file per dataset under `ETF_CA
 | `ETF_CACHE_DIR` | `.cache` | Directory for the cache JSON files (relative to the working directory). |
 | `ETF_CACHE_TTL_SECONDS` | `259200` (3 days) | Seconds before a cached entry is considered stale. `0` = never expires. |
 
-To clear the cache, delete the directory: `rm -rf .cache/`. If a stale entry's refetch fails (yfinance down), the old value is served anyway and a warning is logged.
+To clear the cache, delete the directory: `rm -rf .cache/`. If a stale entry's refetch fails (yfinance down), the old value is served anyway, a warning is logged, and the response reports it as a `stale_cache` issue.
 
 Docker: the cache directory inside the container is ephemeral. Mount a volume at `ETF_CACHE_DIR` to persist it across runs.
 
