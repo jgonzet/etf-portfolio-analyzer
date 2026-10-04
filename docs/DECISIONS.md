@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## expense_ratio removed: no consumer, so no metric
+**Date:** 2026-10-03
+**Chose:** Remove the `expense_ratio` metric (`app/metrics/expense_ratio.py`) together with everything that existed only for it: the `fetch_fund_operations` provider call, the `get_fund_operations` getter and its cache file (`fund_operations.json`), the `fund_operations` field of the metric context, its types, tests and README mentions. The `/analyze` response no longer has an `expense_ratio` key.
+**Rejected:** Keeping it "for the dashboard table" (the 2026-09 choice): the metric was never narrated, the current frontend reads only `sectors`, and the user said the rebuilt frontend (#16) will not show the annual cost. It cost a metric, a per-ETF fetch, a cache file and a test file for no reader. If a consumer appears later, it can be rebuilt from `Annual Report Expense Ratio` in yfinance's `fund_operations`.
+**Reasoning:** Same criterion as the valuation trim (see "Valuation reduced to P/E only"): data nothing reads is code and network calls to maintain. Verified on the real 15-ETF portfolio that the rest of the response is identical to before apart from the removed key.
+**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 3, candidate D; commit `2a1983d`.
+
 ## Valuation reduced to P/E only: P/B, P/S, P/CF, the per-ETF list and the spread are removed
 **Date:** 2026-10-03
 **Chose:** The `valuation` metric keeps only P/E: `portfolio_weighted` (now just `{"pe": ...}`, the ETF-level weighted P/E the prompt reads as a reference), `pe_distribution` and `pe_extremes`. `pb`/`ps`/`pcf`, `by_etf` and `spread` are removed from the metric, from `EquityHoldingsRaw`/`ValuationResult` and from `fetch_equity_holdings`, which now reads only `Price/Earnings`. The prompt text was not touched.

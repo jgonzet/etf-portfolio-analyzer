@@ -6,16 +6,15 @@ Primero #29: decidir cómo informa `/analyze` que los datos están degradados
 (ETFs que se descartan en silencio de un dataset, caché viejo servido sin
 avisar, 502 genérico) y aplicarlo. Incluye tres casos de P/E ya verificados:
 P/E = 0 o vacío descarta el ETF sin dejar rastro, y P/E = NaN rompe toda la
-respuesta (detalle en `docs/SLIMMING_REVIEW_PLAN.md`, etapa 2). Después sigue
-#31 (revisión de simplificación; el plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md`): ya están hechos A (helper de caché) y C
-(valuation solo con P/E); falta decidir D (si se saca también `expense_ratio`,
-el costo anual de cada ETF, que hoy no usa nadie), y luego K, E y F. Después
-#32: Ollama trunca sin avisar el prompt de concentración (~10 mil tokens contra
-un contexto de 4096); condiciona lo que se juzgue en #20 y #21. #30 queda a
-continuación.
+respuesta (detalle en `docs/SLIMMING_REVIEW_PLAN.md`, etapa 2, y como
+comentario en #29). Después sigue #31 (revisión de simplificación; el plan
+vive en `docs/SLIMMING_REVIEW_PLAN.md`): ya están hechos A (helper de caché),
+C (valuation solo con P/E) y D (sin expense_ratio); faltan K, E y F, y los
+hallazgos a verificar que merezcan issue. Después #32: Ollama trunca sin avisar
+el prompt de concentración (~10 mil tokens contra un contexto de 4096);
+condiciona lo que se juzgue en #20 y #21. #30 queda a continuación.
 
-Synced at: 1e5d67c
+Synced at: 2a1983d
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -377,3 +376,40 @@ Sin cambios en `/analyze`. `fetch_equity_holdings` ahora lee solo `Price/Earning
 - Comparación antes/después sobre datos reales con caché congelado, sin LLM: con `sample.csv` el bloque `valuation` y el prompt quedan idénticos salvo las claves quitadas. Con el portfolio de ~150 holdings, `pe_distribution` y `pe_extremes` son idénticos y el único cambio del prompt es la cifra de P/E ponderado (21.39 → 21.14), explicada arriba; se confirmó con los datos crudos de yfinance de EWI y EWS.
 - `scripts/smoke_test.py` completo contra el servidor real: `OK`.
 - No hay un test que fije el valor del P/E ponderado (solo el caso de total cero y el de ETF sin datos); se sugiere uno.
+
+## 2026-10-03 — Se elimina la métrica expense_ratio (candidato D de #31)
+
+### Purpose
+
+`expense_ratio` (el costo anual de cada ETF y su promedio ponderado) no se narraba, el frontend actual no la lee y el usuario confirmó que el frontend nuevo (#16) no la va a mostrar. Costaba una métrica, un fetch por ETF, un archivo de caché, tipos y tests. Se eliminó para simplificar.
+
+### Input
+
+Sin cambios en `/analyze`.
+
+### Output
+
+- La respuesta ya no trae la clave `expense_ratio`, y `metrics_status` ya no la lista (quedan cinco métricas: sectors, overlap, concentration, asset_class, valuation).
+- `MetricContext` pierde `fund_operations`; el contexto prefetchea dos datasets por ETF (asset_classes y equity_holdings) en vez de tres.
+- Ya no se escribe `fund_operations.json`. Un archivo viejo en `.cache/` queda sin uso (está ignorado por git y se puede borrar a mano).
+
+### Logic
+
+Solo se quitó código: `app/metrics/expense_ratio.py`, `fetch_fund_operations` (provider), `get_fund_operations` y su caché (`market_data`), el campo y la llamada en `context.py`, los tipos `FundOperationsRaw`/`ExpenseRatio*`, y las menciones en el README y el smoke test (que ahora espera cinco métricas). Nada más leía esos datos (se buscó en `app/`, `tests/`, `scripts/` y el README).
+
+### Important assumptions
+
+- Si más adelante hace falta el costo anual, se reconstruye desde `Annual Report Expense Ratio` de `funds_data.fund_operations` en yfinance.
+- `docs/INSIGHTS.md` y las entradas viejas de este log todavía hablan de expense ratio; son historia, no se tocaron (INSIGHTS se revisa con el candidato O, después de #16).
+
+### Location
+
+- Borrados: `app/metrics/expense_ratio.py`, `tests/test_metrics_expense_ratio.py`.
+- Editados: `app/types.py`, `app/metrics/context.py`, `app/services/market_data.py`, `app/services/market_data_provider.py`, `scripts/smoke_test.py`, `README.md` y los tests que armaban un contexto con `fund_operations`.
+- Commit: `2a1983d`. Decisión en `docs/DECISIONS.md`.
+
+### Tests
+
+- `uv run pytest` → 149 verdes (eran 158: salieron los de expense_ratio y el del getter de fund operations); `uv run mypy app/` sin errores.
+- Comparación contra el código anterior sobre el portfolio local de ~150 holdings, caché congelado, sin LLM: la respuesta de las métricas es idéntica salvo la clave `expense_ratio`, que ya no está; `metrics_status` y los ETFs excluidos también son idénticos.
+- `scripts/smoke_test.py` completo contra el servidor real: `OK`.

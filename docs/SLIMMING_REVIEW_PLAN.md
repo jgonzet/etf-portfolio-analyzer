@@ -145,7 +145,10 @@ isolated from each other. Most of the weight is data computed for later use.
   It costs a full metric, a fetch per ETF, a cache file, a provider function,
   types and a test file. Stage 5 answered the question this depended on:
   nothing consumes it today. What remains is a product call: will #16 show
-  the annual cost? Decision: pending.
+  the annual cost? Decision: DONE 2026-10-03 (commit `2a1983d`; new
+  DECISIONS entry). The user said no. Removed together with its fetch, cache
+  file, types, tests and README mentions; real output verified identical
+  apart from the removed key.
 - **E. `ctx["portfolio"]` is stored but never read** by any metric or by
   `main.py` (grep of `app/` for `ctx["portfolio"]`). Remove the field from
   `MetricContext` and `build_context`. Note: three test files build a context
@@ -310,7 +313,8 @@ UI consumes almost nothing.
   `EquityHoldingsRaw`. Small. Also, about 70 lines of `types.py` (estimate)
   belong to what C and D would remove (`Valuation*`, `ExpenseRatio*`,
   `FundOperationsRaw`, pb/ps/pcf). Decision: pending, follows C/D. After C (2026-10-03) the `Valuation*`
-  spread types, pb/ps/pcf and `ValuationByETF` are gone; what is left is
+  spread types, pb/ps/pcf and `ValuationByETF` are gone, and so are the
+  `ExpenseRatio*` and `FundOperationsRaw` types (D); what is left is
   `ValuationWeighted` and `EquityHoldingsRaw`, both now `{pe}`, still
   identical to each other.
 
