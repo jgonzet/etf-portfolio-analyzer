@@ -29,16 +29,29 @@ def _format_holding_line(holding: ConcentrationHolding) -> str:
     )
 
 
+_NO_FLAGGED_SUMMARY = (
+    "No hay empresas con sobre-exposición ALTA ni MODERADA: ninguna tiene un peso "
+    "desproporcionado en el portafolio ni dentro de su sector."
+)
+
+
+def _is_flagged(holding: ConcentrationHolding) -> bool:
+    return holding["portfolio_overweight_level"] != "normal" or holding["sector_overweight_level"] != "normal"
+
+
 def build_prompt(enriched: dict) -> str:
     holdings: list[ConcentrationHolding] = enriched.get("concentration", {}).get("holdings", [])
-    holding_lines = "\n".join(_format_holding_line(h) for h in holdings)
+    # "normal" rows never feed any part of the answer, and on a real portfolio
+    # they are most of the ~150 holdings (see issue #32).
+    flagged = [h for h in holdings if _is_flagged(h)]
+    holding_lines = "\n".join(_format_holding_line(h) for h in flagged)
 
     return (
         "Sos un analista financiero. A continuación tenés las empresas (holdings) del "
-        "portfolio del usuario en las que más plata tiene invertida, sumando lo que "
-        "aporta cada uno de sus ETFs. El análisis de sobre-exposición ya está "
+        "portfolio del usuario marcadas con sobre-exposición ALTA o MODERADA (las "
+        "demás no se listan), sumando lo que aporta cada uno de sus ETFs. El análisis de sobre-exposición ya está "
         "resuelto en Python — no hace falta que lo vuelvas a calcular.\n\n"
-        "Datos del portfolio (empresa: sector, exposición en USD, % del portafolio, "
+        "Empresas marcadas (empresa: sector, exposición en USD, % del portafolio, "
         "% del sector, en cuántos ETFs aparece, nivel de sobre-exposición vs. "
         "portafolio, nivel de sobre-exposición vs. su sector):\n"
         f"{holding_lines}\n\n"
@@ -71,4 +84,8 @@ def narrate(enriched: dict) -> LLMAnalysis:
     concentration = enriched.get("concentration")
     if not concentration or not concentration.get("holdings"):
         return NO_DATA_ANALYSIS
+    if not any(_is_flagged(h) for h in concentration["holdings"]):
+        # The answer is already known; asked about an empty list, the model
+        # invents flagged companies or rambles (checked by hand on #32).
+        return {"summary": _NO_FLAGGED_SUMMARY, "available": True}
     return generate_narration(build_prompt(enriched))
