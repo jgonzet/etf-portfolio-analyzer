@@ -22,7 +22,7 @@ def make_context(
         "weighted": [],
         "etf_usd_exposure": etf_usd_exposure,
         "total_usd_exposure": sum(etf_usd_exposure.values()),
-        "excluded": [],
+        "issues": [],
         "asset_classes": asset_classes,
         "equity_holdings": {},
     }

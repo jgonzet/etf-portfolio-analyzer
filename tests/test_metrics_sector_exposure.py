@@ -28,7 +28,7 @@ def make_context(weighted: list[ExposureBySymbol]) -> MetricContext:
         "weighted": weighted,
         "etf_usd_exposure": {},
         "total_usd_exposure": 0.0,
-        "excluded": [],
+        "issues": [],
         "asset_classes": {},
         "equity_holdings": {},
     }

@@ -20,6 +20,8 @@ class CacheBackend(Protocol):
 
     def get_stale(self, key: str) -> Any | None: ...
 
+    def age_seconds(self, key: str) -> float | None: ...
+
     def set(self, key: str, value: Any) -> None: ...
 
 
@@ -88,6 +90,11 @@ class JsonFileCache:
         """Return the cached value ignoring expiry, or None if never cached."""
         entry = self._store.get(key)
         return entry["value"] if entry is not None else None
+
+    def age_seconds(self, key: str) -> float | None:
+        """Return seconds since `key` was written, or None if never cached."""
+        entry = self._store.get(key)
+        return time.time() - entry["ts"] if entry is not None else None
 
     def set(self, key: str, value: Any) -> None:
         self._store[key] = {"value": value, "ts": time.time()}

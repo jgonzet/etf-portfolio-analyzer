@@ -32,7 +32,7 @@ def upload(content: bytes = CSV, name: str = "portfolio.csv") -> UploadFile:
 
 @pytest.fixture
 def fake_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [{}], "excluded": []})
+    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [{}], "issues": []})
     monkeypatch.setattr(main, "run_all", lambda ctx: ({}, {}))
     monkeypatch.setattr(main, "run_narrations", lambda enriched: NARRATION)
 
@@ -75,7 +75,7 @@ def test_analyze_logs_nothing_for_a_rejected_upload(fake_pipeline: None, isolate
 
 
 def test_analyze_logs_nothing_when_no_etf_has_holdings(monkeypatch: pytest.MonkeyPatch, isolated_runs_log: Path) -> None:
-    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [], "excluded": []})
+    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [], "issues": []})
 
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(main.analyze_portfolio(upload()))

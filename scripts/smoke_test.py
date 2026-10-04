@@ -43,7 +43,8 @@ EXPECTED_RESPONSE_KEYS = {
     "top_holdings_chart",
     "asset_class",
     "valuation",
-    "excluded_etfs",
+    "data_status",
+    "issues",
     "metrics_status",
     "narration",
 }
@@ -157,9 +158,12 @@ def _run_checks(response: dict) -> None:
         f"The testing portfolios are equity-heavy, expected mostly stock_pct, got {portfolio_asset_class}",
     )
 
-    excluded = response["excluded_etfs"]
-    if excluded:
-        print(f"  WARNING: {len(excluded)} ETF(s) excluded (non-fatal): {excluded}")
+    _check(
+        response["data_status"] == ("degraded" if response["issues"] else "ok"),
+        f"data_status {response['data_status']!r} does not match issues {response['issues']}",
+    )
+    if response["issues"]:
+        print(f"  WARNING: data is degraded (non-fatal): {response['issues']}")
 
     for insight in ("sector_exposure", "overlap", "concentration", "asset_class", "valuation"):
         narration = response["narration"][insight]

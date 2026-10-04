@@ -4,6 +4,7 @@ Computed once per request so metrics that share the same base data (e.g.
 overlap and concentration both read `weighted`) don't recompute it.
 """
 
+import logging
 from typing import Callable, Iterable, TypedDict, TypeVar
 
 from app.services import market_data_provider as provider
@@ -15,12 +16,15 @@ from app.services.market_data import (
 )
 from app.types import (
     AssetClassRaw,
+    DataIssue,
     EquityHoldingsRaw,
-    ExcludedETF,
+    ETFDataset,
     ExposureBySymbol,
     Holding,
     Position,
 )
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -30,13 +34,14 @@ class MetricContext(TypedDict):
     weighted: list[ExposureBySymbol]
     etf_usd_exposure: dict[str, float]
     total_usd_exposure: float
-    excluded: list[ExcludedETF]
+    issues: list[DataIssue]
     asset_classes: dict[str, AssetClassRaw]
     equity_holdings: dict[str, EquityHoldingsRaw]
 
 
 def build_context(portfolio: list[Position]) -> MetricContext:
-    holdings, excluded = _build_holdings(portfolio)
+    issues: list[DataIssue] = []
+    holdings = _build_holdings(portfolio, issues)
     weighted = _weight_by_exposure(holdings)
     etf_usd_exposure = _etf_usd_exposure(portfolio, holdings)
     etfs = etf_usd_exposure.keys()
@@ -46,20 +51,29 @@ def build_context(portfolio: list[Position]) -> MetricContext:
         "weighted": weighted,
         "etf_usd_exposure": etf_usd_exposure,
         "total_usd_exposure": sum(etf_usd_exposure.values()),
-        "excluded": excluded,
-        "asset_classes": _fetch_by_etf(etfs, get_asset_classes),
-        "equity_holdings": _fetch_by_etf(etfs, get_equity_holdings),
+        "issues": issues,
+        "asset_classes": _fetch_by_etf(etfs, get_asset_classes, "asset_classes", issues),
+        "equity_holdings": _fetch_by_etf(etfs, get_equity_holdings, "equity_holdings", issues),
     }
 
 
-def _fetch_by_etf(etfs: Iterable[str], fetch: Callable[[str], T]) -> dict[str, T]:
-    """Fetches per-ETF data, silently omitting any ETF whose fetch fails."""
+def _fetch_by_etf(
+    etfs: Iterable[str],
+    fetch: Callable[[str, list[DataIssue]], T],
+    dataset: ETFDataset,
+    issues: list[DataIssue],
+) -> dict[str, T]:
+    """Fetches per-ETF data, omitting any ETF whose fetch fails.
+
+    Each omission is logged and reported as a `dataset_omitted` issue.
+    """
     result: dict[str, T] = {}
     for etf in etfs:
         try:
-            result[etf] = fetch(etf)
+            result[etf] = fetch(etf, issues)
         except Exception:
-            continue
+            logger.warning("Omitting %s for %s (fetch failed)", dataset, etf, exc_info=True)
+            issues.append({"code": "dataset_omitted", "etf": etf, "dataset": dataset})
     return result
 
 
@@ -87,12 +101,12 @@ def _etf_usd_exposure(portfolio: list[Position], holdings: list[Holding]) -> dic
     }
 
 
-def _build_holdings(portfolio: list[Position]) -> tuple[list[Holding], list[ExcludedETF]]:
+def _build_holdings(portfolio: list[Position], issues: list[DataIssue]) -> list[Holding]:
     """Builds a list[Holding] from a portfolio. Does not yet merge ETFs that repeat.
 
-    Excludes ETFs whose data couldn't be fetched instead of dropping them
-    silently, distinguishing an invalid/delisted ticker (`not_found`) from a
-    transient failure (`fetch_error`).
+    An ETF whose data couldn't be fetched is left out and reported in `issues`
+    as `etf_excluded`, distinguishing an invalid/delisted ticker (`not_found`)
+    from a transient failure (`fetch_error`). The exception goes to the log.
 
     Example holding:
         {"Symbol": "NVDA", "Name": "NVIDIA Corp",
@@ -101,14 +115,13 @@ def _build_holdings(portfolio: list[Position]) -> tuple[list[Holding], list[Excl
     """
 
     all_holdings: list[Holding] = []
-    excluded: list[ExcludedETF] = []
 
     for position in portfolio:
         ticker = position["ticker"]
         quantity = position["quantity"]
 
         try:
-            raw_holdings = get_etf_holdings(ticker)
+            raw_holdings = get_etf_holdings(ticker, issues)
 
             for raw_holding in raw_holdings:
                 symbol = raw_holding.get("Symbol")
@@ -123,12 +136,14 @@ def _build_holdings(portfolio: list[Position]) -> tuple[list[Holding], list[Excl
                 }
 
                 all_holdings.append(holding)
-        except provider.ETFNotFoundError as e:
-            excluded.append({"ticker": ticker, "reason": "not_found", "detail": str(e)})
-        except Exception as e:
-            excluded.append({"ticker": ticker, "reason": "fetch_error", "detail": str(e)})
+        except provider.ETFNotFoundError:
+            logger.warning("Excluding %s (not found)", ticker, exc_info=True)
+            issues.append({"code": "etf_excluded", "etf": ticker, "reason": "not_found"})
+        except Exception:
+            logger.warning("Excluding %s (fetch failed)", ticker, exc_info=True)
+            issues.append({"code": "etf_excluded", "etf": ticker, "reason": "fetch_error"})
 
-    return all_holdings, excluded
+    return all_holdings
 
 
 def _weight_by_exposure(holdings: list[Holding]) -> list[ExposureBySymbol]:

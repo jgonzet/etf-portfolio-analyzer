@@ -65,8 +65,8 @@ def test_get_etf_holdings_cache_hit_does_not_refetch(
 
     monkeypatch.setattr(provider, "fetch_etf_holdings", fake_fetch)
 
-    first = market_data.get_etf_holdings("VOO")
-    second = market_data.get_etf_holdings("VOO")
+    first = market_data.get_etf_holdings("VOO", [])
+    second = market_data.get_etf_holdings("VOO", [])
 
     assert first == second == HOLDINGS_VOO
     assert calls == ["VOO"]
@@ -77,7 +77,7 @@ def test_get_etf_holdings_persists_entry_to_cache_file(
 ) -> None:
     monkeypatch.setattr(provider, "fetch_etf_holdings", lambda ticker: HOLDINGS_VOO)
 
-    market_data.get_etf_holdings("VOO")
+    market_data.get_etf_holdings("VOO", [])
 
     stored = json.loads((isolated_cache / "etf_holdings.json").read_text(encoding="utf-8"))
     assert set(stored) == {"VOO"}
@@ -92,7 +92,7 @@ def test_get_etf_holdings_serves_stale_and_warns_when_refetch_fails(
 ) -> None:
     monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
     monkeypatch.setattr(provider, "fetch_etf_holdings", lambda ticker: HOLDINGS_VOO)
-    market_data.get_etf_holdings("VOO")
+    market_data.get_etf_holdings("VOO", [])
 
     monkeypatch.setattr(
         "app.services.cache.time.time",
@@ -101,7 +101,7 @@ def test_get_etf_holdings_serves_stale_and_warns_when_refetch_fails(
     monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
 
     with caplog.at_level(logging.WARNING, logger="app.services.market_data"):
-        result = market_data.get_etf_holdings("VOO")
+        result = market_data.get_etf_holdings("VOO", [])
 
     assert result == HOLDINGS_VOO
     assert "stale" in caplog.text.lower()
@@ -114,7 +114,7 @@ def test_get_etf_holdings_reraises_when_nothing_cached_and_fetch_fails(
     monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
 
     with pytest.raises(ValueError):
-        market_data.get_etf_holdings("QQQ")
+        market_data.get_etf_holdings("QQQ", [])
 
 
 def test_cache_disabled_refetches_even_with_a_cache_file(
@@ -134,8 +134,8 @@ def test_cache_disabled_refetches_even_with_a_cache_file(
 
     monkeypatch.setattr(provider, "fetch_etf_holdings", fake_fetch)
 
-    assert market_data.get_etf_holdings("VOO") == HOLDINGS_VOO
-    assert market_data.get_etf_holdings("VOO") == HOLDINGS_VOO
+    assert market_data.get_etf_holdings("VOO", []) == HOLDINGS_VOO
+    assert market_data.get_etf_holdings("VOO", []) == HOLDINGS_VOO
     assert calls == ["VOO", "VOO"]
     # the cache file is neither read nor written while disabled
     assert market_data._holdings_cache.get_stale("VOO") == stale_value
@@ -210,8 +210,8 @@ def test_shared_getter_miss_fetches_once_then_hits_cache(
     monkeypatch.setattr(provider, fetcher, fake_fetch)
     get = getattr(market_data, getter)
 
-    assert get("VOO") == value
-    assert get("VOO") == value
+    assert get("VOO", []) == value
+    assert get("VOO", []) == value
     assert calls == ["VOO"]
     stored = json.loads((isolated_cache / filename).read_text(encoding="utf-8"))
     assert stored["VOO"]["value"] == value
@@ -228,7 +228,7 @@ def test_shared_getter_writes_only_its_own_cache_file(
 ) -> None:
     monkeypatch.setattr(provider, fetcher, lambda ticker: value)
 
-    getattr(market_data, getter)("VOO")
+    getattr(market_data, getter)("VOO", [])
 
     assert [p.name for p in isolated_cache.iterdir()] == [filename]
 
@@ -240,13 +240,13 @@ def test_shared_getters_do_not_mix_values_for_the_same_ticker(
         monkeypatch.setattr(provider, fetcher, lambda ticker, v=value: v)
 
     for getter, _, _, _ in _SHARED_GETTERS:
-        getattr(market_data, getter)("VOO")
+        getattr(market_data, getter)("VOO", [])
     # drop the provider: every answer below must come from its own cache
     for _, fetcher, _, _ in _SHARED_GETTERS:
         monkeypatch.setattr(provider, fetcher, _raise_value_error)
 
     for getter, _, _, value in _SHARED_GETTERS:
-        assert getattr(market_data, getter)("VOO") == value
+        assert getattr(market_data, getter)("VOO", []) == value
 
 
 @pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
@@ -262,7 +262,7 @@ def test_shared_getter_serves_stale_copy_with_warning_when_refetch_fails(
     monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
     monkeypatch.setattr(provider, fetcher, lambda ticker: value)
     get = getattr(market_data, getter)
-    get("VOO")  # stored at t=1000
+    get("VOO", [])  # stored at t=1000
 
     monkeypatch.setattr(
         "app.services.cache.time.time",
@@ -271,7 +271,7 @@ def test_shared_getter_serves_stale_copy_with_warning_when_refetch_fails(
     monkeypatch.setattr(provider, fetcher, _raise_value_error)
 
     with caplog.at_level(logging.WARNING):
-        assert get("VOO") == value
+        assert get("VOO", []) == value
 
     assert "stale" in caplog.text.lower()
     assert "VOO" in caplog.text
@@ -289,7 +289,7 @@ def test_shared_getter_reraises_when_nothing_cached_and_fetch_fails(
     monkeypatch.setattr(provider, fetcher, _raise_value_error)
 
     with pytest.raises(ValueError):
-        getattr(market_data, getter)("QQQ")
+        getattr(market_data, getter)("QQQ", [])
 
 
 @pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
@@ -311,7 +311,7 @@ def test_shared_getter_cache_disabled_never_touches_cache_files(
     monkeypatch.setattr(provider, fetcher, fake_fetch)
     get = getattr(market_data, getter)
 
-    assert get("VOO") == value
-    assert get("VOO") == value
+    assert get("VOO", []) == value
+    assert get("VOO", []) == value
     assert calls == ["VOO", "VOO"]
     assert list(isolated_cache.iterdir()) == []

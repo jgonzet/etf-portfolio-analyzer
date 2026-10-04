@@ -14,7 +14,7 @@ from app.metrics.context import (
 )
 from app.services import market_data_provider as provider
 from app.services.cache import JsonFileCache
-from app.types import AssetClassRaw, ExcludedETF, ExposureBySymbol, Holding, Position, RawHolding
+from app.types import AssetClassRaw, DataIssue, ExposureBySymbol, Holding, Position, RawHolding
 
 
 def make_holding(
@@ -105,7 +105,7 @@ SECTOR_BY_SYMBOL = {
 }
 
 
-def _fake_get_etf_holdings(ticker: str) -> list[RawHolding]:
+def _fake_get_etf_holdings(ticker: str, issues: list[DataIssue]) -> list[RawHolding]:
     if ticker == "BAD":
         raise ValueError("no se pudo obtener holdings")
     return RAW_HOLDINGS_BY_ETF[ticker]
@@ -130,10 +130,11 @@ def test_build_holdings_adds_sector_etf_and_quantity(mock_context_fetch: None) -
         {"ticker": "QQQ", "quantity": 20},
     ]
 
-    holdings, excluded = _build_holdings(portfolio)
+    issues: list[DataIssue] = []
+    holdings = _build_holdings(portfolio, issues)
 
     assert len(holdings) == 4
-    assert excluded == []
+    assert issues == []
     nvda_from_voo = next(h for h in holdings if h["Symbol"] == "NVDA" and h["etf"] == "VOO")
     assert nvda_from_voo["sector"] == "Technology"
     assert nvda_from_voo["pe"] == 45.2
@@ -144,7 +145,7 @@ def test_build_holdings_adds_sector_etf_and_quantity(mock_context_fetch: None) -
 def test_build_holdings_carries_none_pe_when_company_has_no_meaningful_pe(
     mock_context_fetch: None,
 ) -> None:
-    holdings, _ = _build_holdings([{"ticker": "QQQ", "quantity": 20}])
+    holdings = _build_holdings([{"ticker": "QQQ", "quantity": 20}], [])
 
     aapl = next(h for h in holdings if h["Symbol"] == "AAPL")
     assert aapl["pe"] is None
@@ -156,11 +157,12 @@ def test_build_holdings_skips_etf_that_raises(mock_context_fetch: None) -> None:
         {"ticker": "BAD", "quantity": 5},
     ]
 
-    holdings, excluded = _build_holdings(portfolio)
+    issues: list[DataIssue] = []
+    holdings = _build_holdings(portfolio, issues)
 
     assert {h["etf"] for h in holdings} == {"VOO"}
     assert len(holdings) == 2
-    assert excluded == [{"ticker": "BAD", "reason": "fetch_error", "detail": "no se pudo obtener holdings"}]
+    assert issues == [{"code": "etf_excluded", "etf": "BAD", "reason": "fetch_error"}]
 
 
 @pytest.fixture
@@ -192,10 +194,11 @@ def test_build_holdings_skips_etf_when_fetch_fails_and_no_cache(
     monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
     monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": None})
 
-    holdings, excluded = _build_holdings([{"ticker": "QQQ", "quantity": 5}])
+    issues: list[DataIssue] = []
+    holdings = _build_holdings([{"ticker": "QQQ", "quantity": 5}], issues)
 
     assert holdings == []
-    assert excluded == [{"ticker": "QQQ", "reason": "fetch_error", "detail": "yfinance unavailable"}]
+    assert issues == [{"code": "etf_excluded", "etf": "QQQ", "reason": "fetch_error"}]
 
 
 # --- _weight_by_exposure --------------------------------------------------
@@ -253,32 +256,34 @@ def test_weight_by_exposure_carries_pe_as_a_company_level_fact(
 
 
 def test_fetch_by_etf_collects_successful_results_keyed_by_etf() -> None:
-    result = _fetch_by_etf(["VOO", "QQQ"], lambda etf: etf.lower())
+    result = _fetch_by_etf(["VOO", "QQQ"], lambda etf, issues: etf.lower(), "holdings", [])
 
     assert result == {"VOO": "voo", "QQQ": "qqq"}
 
 
 def test_fetch_by_etf_skips_etf_whose_fetch_raises() -> None:
-    def fetch(etf: str) -> str:
+    def fetch(etf: str, issues: list[DataIssue]) -> str:
         if etf == "BAD":
             raise ValueError("boom")
         return etf
 
-    result = _fetch_by_etf(["VOO", "BAD"], fetch)
+    issues: list[DataIssue] = []
+    result = _fetch_by_etf(["VOO", "BAD"], fetch, "equity_holdings", issues)
 
     assert result == {"VOO": "VOO"}
+    assert issues == [{"code": "dataset_omitted", "etf": "BAD", "dataset": "equity_holdings"}]
 
 
 # --- build_context --------------------------------------------------
 
 
 @pytest.fixture
-def mock_holdings_pipeline(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Holding], list[ExcludedETF]]:
+def mock_holdings_pipeline(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Holding], list[DataIssue]]:
     holdings = [
         make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology"),
         make_holding("MSFT", "Microsoft Corp", 0.20, 400.0, "VOO", 10, "Technology"),
     ]
-    excluded: list[ExcludedETF] = [{"ticker": "BAD", "reason": "fetch_error", "detail": "boom"}]
+    build_issues: list[DataIssue] = [{"code": "etf_excluded", "etf": "BAD", "reason": "fetch_error"}]
     weighted: list[ExposureBySymbol] = [
         {
             "symbol": "NVDA",
@@ -290,18 +295,23 @@ def mock_holdings_pipeline(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Holdin
         }
     ]
 
-    monkeypatch.setattr(context, "_build_holdings", lambda portfolio: (holdings, excluded))
+
+    def fake_build_holdings(portfolio: list[Position], issues: list[DataIssue]) -> list[Holding]:
+        issues.extend(build_issues)
+        return holdings
+
+    monkeypatch.setattr(context, "_build_holdings", fake_build_holdings)
     monkeypatch.setattr(context, "_weight_by_exposure", lambda h: weighted)
     # keep build_context hermetic: no real yfinance/cache calls for the
     # per-ETF datasets these tests don't care about.
     monkeypatch.setattr(context, "get_asset_classes", _raise_value_error)
     monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
 
-    return holdings, excluded
+    return holdings, build_issues
 
 
 def test_build_context_total_usd_exposure_matches_sum_of_etf_usd_exposure(
-    mock_holdings_pipeline: tuple[list[Holding], list[ExcludedETF]],
+    mock_holdings_pipeline: tuple[list[Holding], list[DataIssue]],
 ) -> None:
     portfolio: list[Position] = [{"ticker": "VOO", "quantity": 10}, {"ticker": "BAD", "quantity": 5}]
 
@@ -311,21 +321,26 @@ def test_build_context_total_usd_exposure_matches_sum_of_etf_usd_exposure(
 
 
 def test_build_context_assembles_all_fields_from_the_pipeline(
-    mock_holdings_pipeline: tuple[list[Holding], list[ExcludedETF]],
+    mock_holdings_pipeline: tuple[list[Holding], list[DataIssue]],
 ) -> None:
-    holdings, excluded = mock_holdings_pipeline
+    holdings, build_issues = mock_holdings_pipeline
     portfolio: list[Position] = [{"ticker": "VOO", "quantity": 10}, {"ticker": "BAD", "quantity": 5}]
 
     ctx = build_context(portfolio)
 
     assert ctx["holdings"] == holdings
-    assert ctx["excluded"] == excluded
+    # the fixture makes both per-ETF datasets fail for VOO, so those omissions
+    # are reported after the issues from building the holdings
+    assert ctx["issues"] == build_issues + [
+        {"code": "dataset_omitted", "etf": "VOO", "dataset": "asset_classes"},
+        {"code": "dataset_omitted", "etf": "VOO", "dataset": "equity_holdings"},
+    ]
     assert ctx["etf_usd_exposure"] == {"VOO": pytest.approx(4000.0)}
 
 
 def test_build_context_populates_per_etf_market_data(monkeypatch: pytest.MonkeyPatch) -> None:
     holdings = [make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology")]
-    monkeypatch.setattr(context, "_build_holdings", lambda portfolio: (holdings, []))
+    monkeypatch.setattr(context, "_build_holdings", lambda portfolio, issues: holdings)
     monkeypatch.setattr(context, "_weight_by_exposure", lambda h: [])
 
     voo_asset_class: AssetClassRaw = {
@@ -334,7 +349,7 @@ def test_build_context_populates_per_etf_market_data(monkeypatch: pytest.MonkeyP
         "cash_pct": 5.0,
         "preferred_pct": 0.0,
     }
-    monkeypatch.setattr(context, "get_asset_classes", lambda etf: voo_asset_class)
+    monkeypatch.setattr(context, "get_asset_classes", lambda etf, issues: voo_asset_class)
     monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
 
     ctx = build_context([{"ticker": "VOO", "quantity": 10}])
@@ -350,7 +365,7 @@ def test_build_context_omits_etf_from_asset_classes_when_its_fetch_fails_but_kee
         make_holding("NVDA", "NVIDIA Corp", 0.30, 400.0, "VOO", 10, "Technology"),
         make_holding("MSFT", "Microsoft Corp", 0.20, 300.0, "QQQ", 20, "Technology"),
     ]
-    monkeypatch.setattr(context, "_build_holdings", lambda portfolio: (holdings, []))
+    monkeypatch.setattr(context, "_build_holdings", lambda portfolio, issues: holdings)
     monkeypatch.setattr(context, "_weight_by_exposure", lambda h: [])
 
     voo_asset_class: AssetClassRaw = {
@@ -360,7 +375,7 @@ def test_build_context_omits_etf_from_asset_classes_when_its_fetch_fails_but_kee
         "preferred_pct": 0.0,
     }
 
-    def fake_get_asset_classes(etf: str) -> AssetClassRaw:
+    def fake_get_asset_classes(etf: str, issues: list[DataIssue]) -> AssetClassRaw:
         if etf == "QQQ":
             raise ValueError("boom")
         return voo_asset_class

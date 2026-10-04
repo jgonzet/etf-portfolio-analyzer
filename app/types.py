@@ -131,17 +131,9 @@ class RunRecord(GitState):
     """One per narrated insight; see `RunPair` for what each field means."""
 
 
-class ExcludedETF(TypedDict):
-    ticker: str
-    reason: Literal["not_found", "fetch_error"]
-    detail: str
-
-
 # --- data diagnosis (#29) -------------------------------------------------
 # Spec of how `/analyze` reports degraded data. The choice and its rejected
 # alternatives are in docs/DECISIONS.md; this is the field-by-field reference.
-# Not yet wired into `AnalyzeResponse`: the response still carries
-# `excluded_etfs` until the implementation lands.
 
 DataStatus = Literal["ok", "degraded"]
 """Overall state of the data behind a response. `ok`: every external fetch
@@ -180,6 +172,8 @@ class StaleCacheIssue(TypedDict):
     code: Literal["stale_cache"]
     etf: str
     dataset: ETFDataset
+    age_days: int
+    """Whole days since the cached copy was written (always past the cache TTL)."""
 
 
 DataIssue = ETFExcludedIssue | DatasetOmittedIssue | StaleCacheIssue
@@ -189,6 +183,16 @@ raw exception text (it goes to the app log, as the narration path already does,
 see DECISIONS 2026-10-01). Several issues can apply to the same response, and
 the same ETF can appear in more than one. A new failing external call adds a
 new `code` here; consumers ignore codes they don't know."""
+
+
+class AnalyzeError(TypedDict):
+    """Body (`detail`) of a 502 from `/analyze`."""
+
+    message: str
+    data_status: NotRequired[DataStatus]
+    issues: NotRequired[list[DataIssue]]
+    """Present when the failure comes from the data itself (no ETF yielded
+    holdings): the same `issues` a successful response would carry."""
 
 
 # --- overlap --------------------------------------------------------------
@@ -390,7 +394,8 @@ class AnalyzeResponse(TypedDict):
     top_holdings_chart: NotRequired[TopHoldingsChart]
     asset_class: NotRequired[AssetClassResult]
     valuation: NotRequired[ValuationResult]
-    excluded_etfs: list[ExcludedETF]
+    data_status: DataStatus
+    issues: list[DataIssue]
     metrics_status: dict[str, MetricStatus]
     narration: dict[str, LLMAnalysis]
     """One `LLMAnalysis` per narrated insight, keyed by narrator name (see

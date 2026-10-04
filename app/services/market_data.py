@@ -8,7 +8,9 @@ from app.services.cache import CacheBackend, JsonFileCache
 from app.types import (
     AssetClassRaw,
     CompanyProfile,
+    DataIssue,
     EquityHoldingsRaw,
+    ETFDataset,
     RawHolding,
 )
 
@@ -51,12 +53,17 @@ def get_company_profile(symbol: str) -> CompanyProfile:
 
 
 def _cached_fetch(
-    cache: CacheBackend, key: str, fetch: Callable[[str], T], label: str
+    cache: CacheBackend,
+    key: str,
+    fetch: Callable[[str], T],
+    dataset: ETFDataset,
+    issues: list[DataIssue],
 ) -> T:
     """Return `key` from `cache`, fetching and storing it on a miss.
 
-    On a failed refetch of an expired entry, serves the stale copy and logs a
-    warning instead of failing. Re-raises if nothing is cached at all.
+    On a failed refetch of an expired entry, serves the stale copy, logs a
+    warning and appends a `stale_cache` issue to `issues` instead of failing.
+    Re-raises if nothing is cached at all.
     """
     if CACHE_ENABLED:
         cached = cache.get(key)
@@ -70,7 +77,16 @@ def _cached_fetch(
             stale = cache.get_stale(key)
             if stale is not None:
                 logger.warning(
-                    "Serving stale cached %s for %s (refetch failed)", label, key
+                    "Serving stale cached %s for %s (refetch failed)", dataset, key
+                )
+                age = cache.age_seconds(key) or 0.0
+                issues.append(
+                    {
+                        "code": "stale_cache",
+                        "etf": key,
+                        "dataset": dataset,
+                        "age_days": int(age // 86400),
+                    }
                 )
                 return cast(T, stale)
         raise
@@ -80,20 +96,26 @@ def _cached_fetch(
     return value
 
 
-def get_etf_holdings(ticker: str) -> list[RawHolding]:
+def get_etf_holdings(ticker: str, issues: list[DataIssue]) -> list[RawHolding]:
     """Return an ETF's holdings, cached on disk with a TTL."""
-    return _cached_fetch(_holdings_cache, ticker, provider.fetch_etf_holdings, "holdings")
-
-
-def get_asset_classes(ticker: str) -> AssetClassRaw:
-    """Return an ETF's asset class breakdown, cached on disk with a TTL."""
     return _cached_fetch(
-        _asset_classes_cache, ticker, provider.fetch_asset_classes, "asset classes"
+        _holdings_cache, ticker, provider.fetch_etf_holdings, "holdings", issues
     )
 
 
-def get_equity_holdings(ticker: str) -> EquityHoldingsRaw:
+def get_asset_classes(ticker: str, issues: list[DataIssue]) -> AssetClassRaw:
+    """Return an ETF's asset class breakdown, cached on disk with a TTL."""
+    return _cached_fetch(
+        _asset_classes_cache, ticker, provider.fetch_asset_classes, "asset_classes", issues
+    )
+
+
+def get_equity_holdings(ticker: str, issues: list[DataIssue]) -> EquityHoldingsRaw:
     """Return an ETF's equity valuation metrics, cached on disk with a TTL."""
     return _cached_fetch(
-        _equity_holdings_cache, ticker, provider.fetch_equity_holdings, "equity holdings"
+        _equity_holdings_cache,
+        ticker,
+        provider.fetch_equity_holdings,
+        "equity_holdings",
+        issues,
     )

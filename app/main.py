@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 from typing import cast
 
@@ -13,7 +14,9 @@ from app.parser.portfolio_parser import (
 from app.metrics import build_context, run_all
 from app.narration import run_narrations
 from app.services.runs_log import log_run
-from app.types import AnalyzeResponse, LLMAnalysis
+from app.types import AnalyzeError, AnalyzeResponse, DataIssue, DataStatus, LLMAnalysis
+
+logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -39,14 +42,18 @@ async def analyze_portfolio(
 
     try:
         ctx = build_context(portfolio)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not fetch market data: {e}")
+    except Exception:
+        logger.exception("build_context failed")
+        error: AnalyzeError = {"message": "Could not fetch market data."}
+        raise HTTPException(status_code=502, detail=error)
 
     if not ctx["holdings"]:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not fetch holdings for any ETF in the portfolio.",
-        )
+        error = {
+            "message": "Could not fetch holdings for any ETF in the portfolio.",
+            "data_status": _data_status(ctx["issues"]),
+            "issues": ctx["issues"],
+        }
+        raise HTTPException(status_code=502, detail=error)
 
     enriched, metrics_status = run_all(ctx)
 
@@ -57,11 +64,17 @@ async def analyze_portfolio(
         AnalyzeResponse,
         {
             **enriched,
-            "excluded_etfs": ctx["excluded"],
+            "data_status": _data_status(ctx["issues"]),
+            "issues": ctx["issues"],
             "metrics_status": metrics_status,
             "narration": _without_prompts(narration),
         },
     )
+
+
+def _data_status(issues: list[DataIssue]) -> DataStatus:
+    """`ok` when nothing degraded the data, `degraded` as soon as there is an issue."""
+    return "degraded" if issues else "ok"
 
 
 def _without_prompts(narration: dict[str, LLMAnalysis]) -> dict[str, LLMAnalysis]:
