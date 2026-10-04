@@ -137,6 +137,60 @@ class ExcludedETF(TypedDict):
     detail: str
 
 
+# --- data diagnosis (#29) -------------------------------------------------
+# Spec of how `/analyze` reports degraded data. The choice and its rejected
+# alternatives are in docs/DECISIONS.md; this is the field-by-field reference.
+# Not yet wired into `AnalyzeResponse`: the response still carries
+# `excluded_etfs` until the implementation lands.
+
+DataStatus = Literal["ok", "degraded"]
+"""Overall state of the data behind a response. `ok`: every external fetch
+succeeded with fresh data. `degraded`: the response was produced, but at least
+one `DataIssue` applies. A request where nothing could be fetched at all is
+not a third value: it is the 502, whose body carries the same `issues`."""
+
+ETFDataset = Literal["holdings", "asset_classes", "equity_holdings"]
+"""The per-ETF datasets fetched from the market data provider. Company-level
+lookups (sector/P/E per holding) are not covered here; see #30."""
+
+
+class ETFExcludedIssue(TypedDict):
+    """The ETF is out of the whole analysis: none of its holdings were fetched."""
+
+    code: Literal["etf_excluded"]
+    etf: str
+    reason: Literal["not_found", "fetch_error"]
+    """`not_found`: the ticker is invalid or delisted — the user should fix or
+    replace it. `fetch_error`: a transient failure — retrying may work."""
+
+
+class DatasetOmittedIssue(TypedDict):
+    """The ETF is in the analysis, but one of its datasets could not be fetched,
+    so the metrics that read `dataset` were computed over fewer ETFs than the
+    portfolio has."""
+
+    code: Literal["dataset_omitted"]
+    etf: str
+    dataset: ETFDataset
+
+
+class StaleCacheIssue(TypedDict):
+    """A refetch failed and an expired cached copy of `dataset` was used."""
+
+    code: Literal["stale_cache"]
+    etf: str
+    dataset: ETFDataset
+
+
+DataIssue = ETFExcludedIssue | DatasetOmittedIssue | StaleCacheIssue
+"""One thing that degraded the data, discriminated by `code`. Every issue names
+the `etf` that caused it so the user can correct or replace it. No field holds
+raw exception text (it goes to the app log, as the narration path already does,
+see DECISIONS 2026-10-01). Several issues can apply to the same response, and
+the same ETF can appear in more than one. A new failing external call adds a
+new `code` here; consumers ignore codes they don't know."""
+
+
 # --- overlap --------------------------------------------------------------
 
 
