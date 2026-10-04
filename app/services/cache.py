@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Protocol, TypedDict
@@ -50,12 +51,17 @@ class JsonFileCache:
     atomically. `ttl_seconds <= 0` disables expiry (entries never go stale).
     A missing file is an empty cache; a corrupt one is too, with a warning, and
     the next write replaces it.
+
+    Safe to share between threads: `set` holds a lock while it updates the store
+    and rewrites the file, so concurrent writes can't lose entries. Reads take no
+    lock; a single-key dict lookup is atomic.
     """
 
     def __init__(self, path: Path, ttl_seconds: float) -> None:
         self._path = path
         self._ttl = ttl_seconds
         self._store: dict[str, _Entry] = self._load()
+        self._write_lock = threading.Lock()
 
     def _load(self) -> dict[str, _Entry]:
         try:
@@ -105,5 +111,6 @@ class JsonFileCache:
         return time.time() - entry["ts"] if entry is not None else None
 
     def set(self, key: str, value: Any) -> None:
-        self._store[key] = {"value": value, "ts": time.time()}
-        self._flush()
+        with self._write_lock:
+            self._store[key] = {"value": value, "ts": time.time()}
+            self._flush()

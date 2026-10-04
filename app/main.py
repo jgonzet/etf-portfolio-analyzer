@@ -41,7 +41,7 @@ async def analyze_portfolio(
     portfolio = parse_portfolio(file.file)
 
     try:
-        ctx = build_context(portfolio)
+        ctx = await run_in_threadpool(build_context, portfolio)
     except Exception:
         logger.exception("build_context failed")
         error: AnalyzeError = {"message": "Could not fetch market data."}

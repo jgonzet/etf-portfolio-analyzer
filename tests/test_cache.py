@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -123,3 +124,28 @@ def test_a_missing_cache_file_starts_empty_without_a_warning(
         JsonFileCache(tmp_path / "missing.json", ttl_seconds=60)
 
     assert caplog.text == ""
+
+
+def test_concurrent_sets_keep_every_entry_in_memory_and_on_disk(tmp_path: Path) -> None:
+    path = tmp_path / "c.json"
+    cache = JsonFileCache(path, ttl_seconds=60)
+    keys = [f"ETF{i}" for i in range(40)]
+    payload = [{"Symbol": f"S{n}", "holding_percent": 0.01} for n in range(200)]
+    errors: list[BaseException] = []
+
+    def write(key: str) -> None:
+        try:
+            cache.set(key, payload)
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write, args=(key,)) for key in keys]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    reloaded = JsonFileCache(path, ttl_seconds=60)
+    assert errors == []
+    assert all(cache.get(key) == payload for key in keys)
+    assert all(reloaded.get(key) == payload for key in keys)
