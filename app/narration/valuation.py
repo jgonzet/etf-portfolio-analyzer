@@ -56,9 +56,7 @@ def build_prompt(enriched: dict) -> str:
         "(valor) por sus empresas, usando la mediana como referencia principal.\n"
         "2. Nombrá 1-2 empresas puntuales que expliquen ese resultado, priorizando "
         "las que además pesan bastante del portafolio (% del portafolio alto), no "
-        "solo las más extremas en P/E.\n"
-        "3. No entres en pb/ps/pcf ni en el detalle por ETF — quedan fuera del "
-        "alcance de esta narración por ahora."
+        "solo las más extremas en P/E."
     )
 
 
