@@ -56,7 +56,7 @@ def test_compute_skips_etf_missing_from_equity_holdings_but_keeps_the_rest() -> 
 def test_compute_raises_when_no_etf_has_equity_holdings() -> None:
     ctx = make_context({"BAD": 50.0}, {})
 
-    with pytest.raises(ValueError, match="No se pudo obtener valuation para ningún ETF del portfolio"):
+    with pytest.raises(ValueError, match="Could not fetch valuation for any ETF in the portfolio"):
         compute(ctx)
 
 

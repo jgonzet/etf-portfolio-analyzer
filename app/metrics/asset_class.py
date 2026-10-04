@@ -39,7 +39,7 @@ def compute(ctx: MetricContext) -> dict:
         )
 
     if not by_etf:
-        raise ValueError("No se pudo obtener asset classes para ningún ETF del portfolio")
+        raise ValueError("Could not fetch asset classes for any ETF in the portfolio")
 
     total_usd = sum(e["usd_exposure"] for e in by_etf)
 

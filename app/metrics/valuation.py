@@ -80,7 +80,7 @@ def compute(ctx: MetricContext) -> dict:
         etf_rows.append((round(usd_exposure, 2), round(raw["pe"], 2)))
 
     if not etf_rows:
-        raise ValueError("No se pudo obtener valuation para ningún ETF del portfolio")
+        raise ValueError("Could not fetch valuation for any ETF in the portfolio")
 
     total_usd = sum(usd for usd, _ in etf_rows)
     weighted_pe = round(sum(usd * pe for usd, pe in etf_rows) / total_usd, 2) if total_usd else 0.0

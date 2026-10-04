@@ -19,7 +19,7 @@ NarratorFn = Callable[[dict], LLMAnalysis]
 _REGISTRY: dict[str, NarratorFn] = {}
 
 NO_DATA_ANALYSIS: LLMAnalysis = {
-    "summary": "No hay datos suficientes para generar un análisis.",
+    "summary": "Not enough data to generate an analysis.",
     "available": False,
     "error": "no_data",
 }
@@ -57,7 +57,7 @@ def run_narrations(enriched: dict) -> dict[str, LLMAnalysis]:
         except Exception as e:
             logger.warning("Narrator %r failed: %s", name, e)
             results[name] = {
-                "summary": f"Análisis con LLM no disponible ({e.__class__.__name__}).",
+                "summary": f"LLM analysis unavailable ({e.__class__.__name__}).",
                 "available": False,
                 "error": "narrator_error",
             }

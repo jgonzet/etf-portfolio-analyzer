@@ -154,7 +154,7 @@ def test_compute_skips_etf_missing_from_asset_classes_but_keeps_the_rest() -> No
 def test_compute_raises_when_no_etf_has_asset_classes() -> None:
     ctx = make_context({"BAD": 50.0}, {})
 
-    with pytest.raises(ValueError, match="No se pudo obtener asset classes para ningún ETF del portfolio"):
+    with pytest.raises(ValueError, match="Could not fetch asset classes for any ETF in the portfolio"):
         compute(ctx)
 
 

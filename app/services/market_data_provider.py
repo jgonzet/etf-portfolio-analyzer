@@ -1,7 +1,8 @@
 """The only layer coupled to yfinance.
 
 Every call that hits the yfinance API lives here and returns the project's
-normalized shapes (``list[RawHolding]``, ``str``). To switch the data source,
+normalized shapes (``RawHolding`` list, ``CompanyProfile``, ``AssetClassRaw``,
+``EquityHoldingsRaw``; see ``app/types.py``). To switch the data source,
 replace these functions; the rest of the app (caching, aggregation) does not
 know where the data comes from.
 """
@@ -37,11 +38,11 @@ def _classify_fund_data_error(ticker: str, e: Exception, what: str) -> Exception
     (timeouts, 5xx, connection errors) is a transient `ETFFetchError`.
     """
     if isinstance(e, YFDataException):
-        return ETFNotFoundError(f"No se pudo obtener {what} para {ticker}: {e}")
+        return ETFNotFoundError(f"Could not fetch {what} for {ticker}: {e}")
     status = getattr(getattr(e, "response", None), "status_code", None)
     if status == 404:
-        return ETFNotFoundError(f"Ticker no encontrado: {ticker}")
-    return ETFFetchError(f"No se pudo obtener {what} para {ticker}: {e}")
+        return ETFNotFoundError(f"Ticker not found: {ticker}")
+    return ETFFetchError(f"Could not fetch {what} for {ticker}: {e}")
 
 
 def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
@@ -96,7 +97,7 @@ def fetch_asset_classes(ticker: str) -> AssetClassRaw:
     `funds_data.asset_classes` returns fractions (0-1) keyed by
     `stockPosition`/`bondPosition`/`cashPosition`/`preferredPosition`/
     `convertiblePosition`/`otherPosition`; convertible/other are dropped as
-    marginal (see docs/insights.md).
+    marginal (see docs/INSIGHTS.md).
     """
     etf = yf.Ticker(ticker)
     try:

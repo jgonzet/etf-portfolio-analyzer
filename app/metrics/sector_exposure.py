@@ -9,7 +9,7 @@ from app.types import ExposureBySymbol, SectorAccumulator, SectorExposure
 # from an even split across the sectors actually present is already a
 # meaningful signal. Named constants so they're easy to retune without
 # hunting through the function body — a starting point, not a final call
-# (see docs/insights.md).
+# (see docs/INSIGHTS.md).
 SECTOR_MODERATE_MULTIPLIER = 1.5
 SECTOR_HIGH_MULTIPLIER = 2.0
 

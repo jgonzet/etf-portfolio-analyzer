@@ -40,12 +40,12 @@ async def analyze_portfolio(
     try:
         ctx = build_context(portfolio)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"No se pudo obtener datos de mercado: {e}")
+        raise HTTPException(status_code=502, detail=f"Could not fetch market data: {e}")
 
     if not ctx["holdings"]:
         raise HTTPException(
             status_code=502,
-            detail="No se pudo obtener holdings para ningún ETF del portfolio.",
+            detail="Could not fetch holdings for any ETF in the portfolio.",
         )
 
     enriched, metrics_status = run_all(ctx)

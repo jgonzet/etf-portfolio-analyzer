@@ -39,7 +39,7 @@ def generate_narration(prompt: str) -> LLMAnalysis:
     except Exception as e:
         logger.warning("Ollama call failed (model=%s, host=%s): %s", model, host, e)
         return {
-            "summary": f"Análisis con LLM no disponible ({e.__class__.__name__}).",
+            "summary": f"LLM analysis unavailable ({e.__class__.__name__}).",
             "available": False,
             "error": "llm_error",
             "prompt": prompt,
@@ -48,7 +48,7 @@ def generate_narration(prompt: str) -> LLMAnalysis:
     if not summary:
         logger.warning("Ollama returned an empty response (model=%s)", model)
         return {
-            "summary": "Análisis con LLM no disponible (respuesta vacía).",
+            "summary": "LLM analysis unavailable (empty response).",
             "available": False,
             "error": "empty_response",
             "prompt": prompt,
