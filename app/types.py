@@ -280,39 +280,13 @@ class AssetClassResult(TypedDict):
 
 
 class EquityHoldingsRaw(TypedDict):
-    """Normalized project shape returned by `fetch_equity_holdings` (already inverted to PE/PB/PS/PCF)."""
+    """Normalized project shape returned by `fetch_equity_holdings` (already inverted to P/E)."""
 
     pe: float
-    pb: float
-    ps: float
-    pcf: float
-
-
-class ValuationByETF(TypedDict):
-    etf: str
-    pe: float
-    pb: float
-    ps: float
-    pcf: float
-    usd_exposure: float
 
 
 class ValuationWeighted(TypedDict):
     pe: float
-    pb: float
-    ps: float
-    pcf: float
-
-
-class ValuationSpreadPoint(TypedDict):
-    etf: str
-    value: float
-
-
-class ValuationSpreadMetric(TypedDict):
-    min: ValuationSpreadPoint
-    max: ValuationSpreadPoint
-    delta: float
 
 
 class PECompanyEntry(TypedDict):
@@ -349,9 +323,7 @@ class PEExtremes(TypedDict):
 
 
 class ValuationResult(TypedDict):
-    by_etf: list[ValuationByETF]
     portfolio_weighted: ValuationWeighted
-    spread: dict[str, ValuationSpreadMetric]
     pe_distribution: PEDistribution
     pe_extremes: PEExtremes
 

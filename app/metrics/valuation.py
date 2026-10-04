@@ -1,9 +1,7 @@
 """Whether the portfolio pays a premium (growth) or trades cheap relative to
-underlying earnings (value) — primarily via each company's own P/E
-(distribution + cheapest/most expensive). `by_etf`/`portfolio_weighted`/
-`spread` (all 4 ratios, ETF-level) are also computed and kept available,
-including the ETF-style-outlier angle, but aren't narrated in this pass —
-see docs/insights.md.
+underlying earnings (value), via P/E only: each company's own P/E
+(distribution + cheapest/most expensive) and the ETF-level weighted P/E as a
+reference. See docs/DECISIONS.md, 2026-10-03.
 """
 
 from statistics import median
@@ -17,14 +15,9 @@ from app.types import (
     PEDistribution,
     PEDistributionBin,
     PEExtremes,
-    ValuationByETF,
-    ValuationSpreadMetric,
 )
 
-METRICS = ("pe", "pb", "ps", "pcf")
-
-# P/E-only narration scope (see docs/insights.md) — fixed-width bins, not
-# relative to portfolio size like concentration's fair-share mechanism,
+# Fixed-width bins, not relative to portfolio size like concentration's fair-share mechanism,
 # because P/E is an absolute measure of how expensive a company is, not
 # something that should scale with how many holdings the portfolio has.
 # Bins go "< 5", "5-10", ..., up to PE_BIN_MAX, then one open "X+" bucket for
@@ -33,10 +26,6 @@ METRICS = ("pe", "pb", "ps", "pcf")
 PE_BIN_WIDTH = 5.0
 PE_BIN_MAX = 50.0
 PE_TOP_N = 5
-
-
-def _value(row: ValuationByETF, metric: str) -> float:
-    return cast(float, cast(dict, row)[metric])
 
 
 def _pe_bin_bounds() -> list[tuple[str, float | None, float | None]]:
@@ -82,46 +71,19 @@ def _pe_entry(company: ExposureBySymbol, total_usd: float) -> PECompanyEntry:
 
 @register_metric("valuation")
 def compute(ctx: MetricContext) -> dict:
-    by_etf: list[ValuationByETF] = []
-
+    # (rounded USD exposure, rounded P/E) per ETF that has equity holdings data
+    etf_rows: list[tuple[float, float]] = []
     for etf, usd_exposure in ctx["etf_usd_exposure"].items():
         raw = ctx["equity_holdings"].get(etf)
         if raw is None:
             continue
+        etf_rows.append((round(usd_exposure, 2), round(raw["pe"], 2)))
 
-        by_etf.append(
-            {
-                "etf": etf,
-                "pe": round(raw["pe"], 2),
-                "pb": round(raw["pb"], 2),
-                "ps": round(raw["ps"], 2),
-                "pcf": round(raw["pcf"], 2),
-                "usd_exposure": round(usd_exposure, 2),
-            }
-        )
-
-    if not by_etf:
+    if not etf_rows:
         raise ValueError("No se pudo obtener valuation para ningún ETF del portfolio")
 
-    total_usd = sum(e["usd_exposure"] for e in by_etf)
-    portfolio_weighted = {
-        metric: (
-            round(sum(e["usd_exposure"] * _value(e, metric) for e in by_etf) / total_usd, 2)
-            if total_usd
-            else 0.0
-        )
-        for metric in METRICS
-    }
-
-    spread: dict[str, ValuationSpreadMetric] = {}
-    for metric in METRICS:
-        min_row = min(by_etf, key=lambda e: _value(e, metric))
-        max_row = max(by_etf, key=lambda e: _value(e, metric))
-        spread[metric] = {
-            "min": {"etf": min_row["etf"], "value": _value(min_row, metric)},
-            "max": {"etf": max_row["etf"], "value": _value(max_row, metric)},
-            "delta": round(_value(max_row, metric) - _value(min_row, metric), 2),
-        }
+    total_usd = sum(usd for usd, _ in etf_rows)
+    weighted_pe = round(sum(usd * pe for usd, pe in etf_rows) / total_usd, 2) if total_usd else 0.0
 
     companies = ctx["weighted"]
     portfolio_total_usd = ctx["total_usd_exposure"]
@@ -143,9 +105,7 @@ def compute(ctx: MetricContext) -> dict:
 
     return {
         "valuation": {
-            "by_etf": by_etf,
-            "portfolio_weighted": portfolio_weighted,
-            "spread": spread,
+            "portfolio_weighted": {"pe": weighted_pe},
             "pe_distribution": pe_distribution,
             "pe_extremes": pe_extremes,
         }

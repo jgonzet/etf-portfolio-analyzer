@@ -5,8 +5,8 @@ from app.metrics.valuation import compute
 from app.types import EquityHoldingsRaw, ExposureBySymbol
 
 
-def make_raw(pe: float, pb: float, ps: float, pcf: float) -> EquityHoldingsRaw:
-    return {"pe": pe, "pb": pb, "ps": ps, "pcf": pcf}
+def make_raw(pe: float) -> EquityHoldingsRaw:
+    return {"pe": pe}
 
 
 def make_exposure(
@@ -43,66 +43,16 @@ def make_context(
     }
 
 
-# --- spread is independent per metric ---------------------------------
-
-
-def test_compute_spread_names_a_different_etf_per_metric() -> None:
-    raw_by_etf = {
-        "A": make_raw(pe=10.0, pb=50.0, ps=5.0, pcf=5.0),
-        "B": make_raw(pe=50.0, pb=10.0, ps=5.0, pcf=5.0),
-        "C": make_raw(pe=30.0, pb=30.0, ps=5.0, pcf=5.0),
-    }
-    ctx = make_context({"A": 100.0, "B": 100.0, "C": 100.0}, raw_by_etf)
-
-    result = compute(ctx)
-
-    spread = result["valuation"]["spread"]
-    assert spread["pe"]["min"]["etf"] == "A"
-    assert spread["pe"]["max"]["etf"] == "B"
-    assert spread["pe"]["delta"] == pytest.approx(40.0)
-    assert spread["pb"]["min"]["etf"] == "B"
-    assert spread["pb"]["max"]["etf"] == "A"
-    assert spread["pb"]["delta"] == pytest.approx(40.0)
-
-
-# --- single ETF -----------------------------------------------------------
-
-
-def test_compute_single_etf_has_zero_delta_on_every_metric() -> None:
-    ctx = make_context({"A": 100.0}, {"A": make_raw(10.0, 20.0, 30.0, 40.0)})
-
-    result = compute(ctx)
-
-    spread = result["valuation"]["spread"]
-    for metric in ("pe", "pb", "ps", "pcf"):
-        assert spread[metric]["min"]["etf"] == "A"
-        assert spread[metric]["max"]["etf"] == "A"
-        assert spread[metric]["delta"] == 0.0
-
-
-# --- tie behavior --------------------------------------------------------
-
-
-def test_compute_tie_on_a_metric_picks_first_etf_in_by_etf_order() -> None:
-    raw = make_raw(10.0, 10.0, 10.0, 10.0)
-    ctx = make_context({"A": 100.0, "B": 100.0}, {"A": raw, "B": raw})
-
-    result = compute(ctx)
-
-    pe_spread = result["valuation"]["spread"]["pe"]
-    assert pe_spread["min"]["etf"] == "A"
-    assert pe_spread["max"]["etf"] == "A"
-
-
 # --- per-ETF gaps in ctx["equity_holdings"] / all-missing -----------------------
 
 
 def test_compute_skips_etf_missing_from_equity_holdings_but_keeps_the_rest() -> None:
-    ctx = make_context({"A": 100.0, "BAD": 50.0}, {"A": make_raw(10.0, 20.0, 30.0, 40.0)})
+    ctx = make_context({"A": 100.0, "BAD": 50.0}, {"A": make_raw(10.0)})
 
     result = compute(ctx)
 
-    assert [e["etf"] for e in result["valuation"]["by_etf"]] == ["A"]
+    # BAD has no equity_holdings, so only A (pe=10) counts toward the weighted P/E
+    assert result["valuation"]["portfolio_weighted"] == {"pe": 10.0}
 
 
 def test_compute_raises_when_no_etf_has_equity_holdings() -> None:
@@ -116,20 +66,20 @@ def test_compute_raises_when_no_etf_has_equity_holdings() -> None:
 
 
 def test_compute_portfolio_weighted_is_zero_when_total_usd_is_zero() -> None:
-    ctx = make_context({"A": 0.0}, {"A": make_raw(10.0, 20.0, 30.0, 40.0)})
+    ctx = make_context({"A": 0.0}, {"A": make_raw(10.0)})
 
     result = compute(ctx)
 
-    assert result["valuation"]["portfolio_weighted"] == {"pe": 0.0, "pb": 0.0, "ps": 0.0, "pcf": 0.0}
+    assert result["valuation"]["portfolio_weighted"] == {"pe": 0.0}
 
 
 # --- pe_distribution: bins --------------------------------------------
 
 
 def _by_etf_ctx(weighted: list[ExposureBySymbol]) -> MetricContext:
-    # by_etf/spread/portfolio_weighted need at least one ETF with equity_holdings
+    # portfolio_weighted needs at least one ETF with equity_holdings
     # to not raise; these tests only care about the company-level pe fields.
-    return make_context({"A": 100.0}, {"A": make_raw(10.0, 20.0, 30.0, 40.0)}, weighted)
+    return make_context({"A": 100.0}, {"A": make_raw(10.0)}, weighted)
 
 
 def test_compute_pe_bins_are_5_wide_up_to_50_plus_an_overflow_bucket() -> None:
@@ -261,7 +211,7 @@ def test_compute_pe_extremes_caps_at_top_n_five() -> None:
 
 def test_compute_pe_extremes_entry_carries_exposure_and_pct_of_portfolio() -> None:
     weighted = [make_exposure("ONLY", "Technology", 250.0, pe=20.0)]
-    ctx = make_context({"A": 1000.0}, {"A": make_raw(10.0, 20.0, 30.0, 40.0)}, weighted)
+    ctx = make_context({"A": 1000.0}, {"A": make_raw(10.0)}, weighted)
 
     entry = compute(ctx)["valuation"]["pe_extremes"]["cheapest"][0]
 

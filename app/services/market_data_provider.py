@@ -113,13 +113,12 @@ def fetch_asset_classes(ticker: str) -> AssetClassRaw:
 
 
 def fetch_equity_holdings(ticker: str) -> EquityHoldingsRaw:
-    """Fetch an ETF's equity valuation metrics (P/E, P/B, P/S, P/CF) from yfinance.
+    """Fetch an ETF's P/E from yfinance.
 
     `funds_data.equity_holdings` returns a DataFrame with the ticker as the
     column and metrics as the index, already stored as an inverted yield
-    (e.g. `1 / PE`) rather than the ratio itself — inverted back here.
-    `Median Market Cap`/`3 Year Earnings Growth` come back `<NA>` on the ETFs
-    tested and are dropped (see docs/insights.md).
+    (`1 / PE`) rather than the ratio itself — inverted back here. Only P/E is
+    kept (see docs/DECISIONS.md, 2026-10-03).
     """
     etf = yf.Ticker(ticker)
     try:
@@ -128,12 +127,7 @@ def fetch_equity_holdings(ticker: str) -> EquityHoldingsRaw:
         raise _classify_fund_data_error(ticker, e, "equity holdings") from e
 
     column = df[ticker]
-    return {
-        "pe": 1 / float(column["Price/Earnings"]),
-        "pb": 1 / float(column["Price/Book"]),
-        "ps": 1 / float(column["Price/Sales"]),
-        "pcf": 1 / float(column["Price/Cashflow"]),
-    }
+    return {"pe": 1 / float(column["Price/Earnings"])}
 
 
 def fetch_fund_operations(ticker: str) -> FundOperationsRaw:

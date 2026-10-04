@@ -6,10 +6,9 @@ reference, and the cheapest/most expensive companies. No calculation
 happens here — every number is already computed by
 `app/metrics/valuation.py`; this module only formats it.
 
-Scope is P/E only, per the 2026-09-17 decision in docs/DECISIONS.md.
-`pb`/`ps`/`pcf`, `by_etf`, `spread` and `pe_distribution.bins` are
-deliberately left out of the prompt: the bins back the bar chart, not prose,
-and the rest is kept available but not narrated for now.
+Scope is P/E only (2026-09-17 and 2026-10-03 decisions in docs/DECISIONS.md).
+`pe_distribution.bins` is deliberately left out of the prompt: the bins back
+the bar chart, not prose.
 """
 
 from app.narration.registry import NO_DATA_ANALYSIS, register_narrator
