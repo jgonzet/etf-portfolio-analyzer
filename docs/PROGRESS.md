@@ -2,13 +2,11 @@
 
 ## Next
 
-#29 -> #32. Primero #29: decidir cómo informa `/analyze` los datos degradados
-(ETFs descartados en silencio de un dataset, caché viejo servido sin avisar,
-502 genérico) y aplicarlo; ya tiene varios hallazgos sumados. Después #32:
-Ollama trunca sin avisar el prompt de concentración (~10 mil tokens contra un
-contexto de 4096), lo que condiciona #20 y #21. #30 queda a continuación.
+1. #29 — Make /analyze report degraded data (omitted per-ETF datasets, stale cache, excluded ETFs in the 502). Primero decidir cómo se informa y después aplicarlo; el issue ya tiene varios hallazgos sumados.
+2. #32 — Ollama silently truncates the concentration narration prompt (~10k tokens vs a 4096-token context). Condiciona #20 y #21.
+3. #30 — Tell apart a failed sector lookup from a company with no sector ("Unknown")
 
-Synced at: b87e97c
+Synced at: 38a5278
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
