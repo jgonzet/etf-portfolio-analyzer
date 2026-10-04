@@ -2,10 +2,9 @@
 
 ## Next
 
-1. #32 — Ollama silently truncates the concentration narration prompt (~10k tokens vs a 4096-token context). Condiciona #20 y #21.
-2. #30 — Tell apart a failed sector lookup from a company with no sector ("Unknown")
+1. #30 — Tell apart a failed sector lookup from a company with no sector ("Unknown"). Also decide whether "Unknown" counts as a sector in the overweight calculation (see its 2026-10-04 comment).
 
-Synced at: 60c86fe
+Synced at: 3fefb1e
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -116,3 +115,50 @@ El portfolio subido (CSV) y las respuestas de Yahoo Finance, o el caché en disc
 ### Issues
 
 - Cerrado por esta unidad: #29.
+
+## 2026-10-04 — La narración de concentración manda solo las empresas marcadas y el contexto del modelo se ajusta al prompt (#32)
+
+### Purpose
+
+Que el modelo vea el prompt completo. El de concentración llegaba a ~10k tokens contra un contexto de 4096, y Ollama cortaba el medio sin que la respuesta, `available` o el log de corridas lo dijeran.
+
+### Input
+
+Las empresas de `concentration.holdings` con sus niveles de sobre-exposición (en portafolio y en sector), y el texto de cada prompt de narración.
+
+### Output
+
+- El prompt de concentración lista solo las empresas con nivel `ALTA` o `MODERADA` en alguno de los dos ejes. En la captura real (150 empresas) quedan 22: de 27.138 a 5.518 caracteres, unos 2k tokens. La redacción cambió solo para decir que las demás no se listan.
+- Si ninguna está marcada, `narrate` responde con un texto fijo (`available: true`, sin `prompt`) y no llama al modelo.
+- `generate_narration` manda siempre un `num_ctx` explícito. Si el prompt estimado no entra, pide uno mayor solo para esa llamada. Si no entra ni en el máximo, no llama al modelo y devuelve `available: false` con `error: prompt_too_long` (categoría nueva).
+- Variables nuevas: `OLLAMA_NUM_CTX` (default 4096) y `OLLAMA_MAX_NUM_CTX` (default 16384).
+
+### Logic
+
+1. `_is_flagged` decide por empresa; `build_prompt` filtra con él y `narrate` lo usa para el atajo sin modelo. El filtro vive en la narración y no en la métrica porque el gráfico lee la lista completa.
+2. `_required_context` estima los tokens (2,0 caracteres por token, más 1024 de reserva para la respuesta) y redondea hacia arriba en pasos de 2048. El contexto de la llamada es el mayor entre la base y ese número.
+3. Después de la llamada, si `prompt_eval_count` es igual al contexto pedido, se loguea un warning de truncado. Solo se loguea: la respuesta se devuelve igual.
+4. Un valor inválido en las variables de entorno (no numérico, cero o negativo) cae al default con un warning; un máximo menor que la base nunca baja la base.
+
+### Important assumptions
+
+- Las filas `normal` no aportan a ninguna parte de la respuesta (decisión de `docs/INSIGHTS.md` §3), por eso se pueden sacar.
+- 2,0 caracteres por token es conservador: lo medido con llama3.1 en español fue ~2,5. Con otro modelo o idioma la proporción puede cambiar; el aviso de truncado existe por si la estimación falla.
+- Cambiar el contexto entre llamadas hace que Ollama recargue el modelo (~2-3 s medidos), así que solo se agranda cuando hace falta.
+- Con la lista vacía el modelo inventaba empresas marcadas (1 de 4 corridas) o divagaba, por eso ese caso se responde desde Python.
+- No cubierto: las filas del sector `Unknown` (acciones sin sector) se tratan como un sector más y quedan marcadas `ALTA` en sector; anotado en #30. La regla "MODERADA solo si no hay ALTA" de INSIGHTS §3 sigue sin estar en el prompt (#20).
+
+### Location
+
+- `app/narration/concentration.py` (filtro y atajo), `app/services/llm.py` (contexto), `app/types.py` (`prompt_too_long` en `NarrationError`). Decisión: `docs/DECISIONS.md` (2026-10-04).
+- Commits: `60544e8` (filtro), `dd38d54` (contexto), `3fefb1e` (tests).
+
+### Tests
+
+- 193 tests verdes (eran 170) y `uv run mypy app/` sin errores. Tests nuevos en `tests/test_narration.py` (pasos y límites del `num_ctx`, `prompt_too_long`, variables de entorno y sus valores inválidos, aviso de truncado) y `tests/test_narration_concentration.py` (filtro por eje, orden, entrada sin modificar, atajo sin modelo, sin datos, y un portafolio grande que entra en el contexto base).
+- Tres roturas provocadas a propósito (sacar el filtro, sacar `num_ctx`, desactivar el aviso) fueron detectadas por los tests.
+- Con Ollama real: la captura de Thunderhound, el fixture chico, el peor caso con las 150 empresas marcadas (26.554 caracteres, ~10,5k tokens: narró completo en ~7 s con contexto de 16384, 100% en GPU) y `scripts/smoke_test.py` de punta a punta, sin narraciones caídas.
+
+### Issues
+
+- Cerrado por esta unidad: #32.
