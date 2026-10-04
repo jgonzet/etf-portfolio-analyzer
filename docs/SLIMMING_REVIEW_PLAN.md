@@ -440,11 +440,16 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   the runs log, the capture does not). Verified both scripts on the normal path
   and, with a forced timeout, on the failure path (exit code 1, server stopped,
   port free).
-- **Q. Issue templates (5 templates of 13 lines, plus `config.yml`)** hard-code
+- **[DONE] Q. Issue templates (5 templates of 13 lines, plus `config.yml`)** hard-code
   the `type:` label list that the 2026-09-29 decision says should live only in
   GitHub, and issues are created with `gh`, where the structure is already
-  defined in the user's CLAUDE.md. Probably unused; not verified. Agreed
-  2026-10-02 in principle; verify they are used at all before removing.
+  defined in the user's CLAUDE.md. Decision: DONE 2026-10-03, all six
+  files removed (a tooling/housekeeping commit, not logged in PROGRESS).
+  Checked first: issues are created with `gh`, which ignores templates; the
+  five `type:` labels in them matched GitHub, so nothing was drifting yet, but
+  they are the file copy of the label list that DECISIONS 2026-09-29 rejects.
+  Whether any issue was ever created from the web form cannot be known
+  (GitHub doesn't record it). The files stay in git history (`f594d15`).
 - **R. `.gitignore`: 232 lines, about 100 real rules**, almost all from the
   generic Python template (Django, Celery, Scrapy, Marimo, Streamlit, PyPI...).
   The project's own rules are the last ~10 lines. Trimming gains readability
@@ -559,9 +564,9 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N, P.
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N, P, Q.
 Order, not a decision:
-1. Housekeeping: **Q** (verify first), **R**. **O** waits for #16.
+1. Housekeeping: **R**. **O** waits for #16.
 2. **G, H, J**: leave as they are unless something hurts (still needs the
    user's confirmation to mark them `[KEPT]`).
 3. Triage of the "things to verify" lists: several findings are not slimming
