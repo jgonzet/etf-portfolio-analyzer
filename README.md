@@ -9,6 +9,7 @@ MVP. The `/analyze` endpoint returns the aggregated exposure by sector, four add
 Known limitations:
 - `get_etf_holdings` only fetches the top 10 holdings per ETF (a limitation of the data source, yfinance) — real exposure may be higher than calculated if the ETF has more relevant positions outside the top 10.
 - The LLM analysis gives qualitative direction (which sector to reduce/increase) but doesn't suggest specific tickers or ETFs.
+- Companies the data source has no sector for (`Unknown`), or whose sector lookup failed (`Unavailable`, also reported as a `dataset_omitted` issue), are listed under those names in `sectors` but never flagged as overweight.
 
 Pending work is tracked as [GitHub Issues](https://github.com/jgonzet/etf-portfolio-analyzer/issues), not here.
 

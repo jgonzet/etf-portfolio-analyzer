@@ -2,9 +2,9 @@
 
 ## Next
 
-1. #30 — Tell apart a failed sector lookup from a company with no sector ("Unknown"). Also decide whether "Unknown" counts as a sector in the overweight calculation (see its 2026-10-04 comment).
+No next step defined yet: it is decided at the start of the next session.
 
-Synced at: 3fefb1e
+Synced at: 11a479f
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -162,3 +162,52 @@ Las empresas de `concentration.holdings` con sus niveles de sobre-exposición (e
 ### Issues
 
 - Cerrado por esta unidad: #32.
+
+## 2026-10-04 — Una búsqueda de sector fallida se distingue de "sin sector" y ninguna de las dos cuenta como sector (#30)
+
+### Purpose
+
+Que `"Unknown"` deje de significar dos cosas. Una búsqueda de sector que fallaba sin nada en caché quedaba como `"Unknown"` sin avisar, igual que una empresa que yfinance no clasifica. Además, `concentration` agrupaba esas empresas como si fueran un sector: `000660.KQ` y `005930.KQ` salían con sobre-exposición `high` en sector solo porque compartían el grupo.
+
+### Input
+
+El sector y el P/E de cada holding (`get_company_profile`) y las filas ponderadas de `weighted` que leen `concentration` y `sector_exposure`.
+
+### Output
+
+- Una búsqueda fallida sin copia en caché devuelve sector `"Unavailable"` y P/E vacío, y la respuesta suma un `dataset_omitted` con `dataset: "company_profiles"` para el ETF (uno por ETF). Esa respuesta no se cachea, así que la próxima corrida reintenta.
+- `"Unknown"` queda solo para el caso en que yfinance contesta sin sector; sigue cacheándose como antes.
+- Las filas con cualquiera de los dos placeholders tienen `sector_overweight_level: "normal"` en `concentration`; en `sector_exposure` no ocupan lugar en el reparto "justo" y su `concentration_level` es siempre `normal`. Siguen apareciendo en `sectors` con su `percent`.
+- Si un símbolo viene de varios ETFs, su sector (y el P/E que vino con él) es el primero real; antes era el del primer holding aunque fuera un placeholder.
+- Constantes nuevas en `app/types.py`: `UNKNOWN_SECTOR`, `UNAVAILABLE_SECTOR` y `NO_SECTOR` (las dos juntas).
+
+### Logic
+
+1. `get_company_profile` ante un fallo sin caché (ni vieja) loguea una línea con el motivo, agrega el issue y devuelve `Unavailable`. Los otros caminos (hit, copia vieja) no cambian.
+2. `_unique_issues` ya deja un solo issue por (código, ETF, dataset), así que no hizo falta lógica de deduplicación.
+3. `concentration` sigue calculando `pct_of_sector` sobre el grupo del placeholder; solo se fuerza el nivel a `normal`.
+4. `sector_exposure` cuenta solo los sectores reales para el reparto justo (`total / sectores reales`); el total sigue incluyendo lo desconocido.
+5. `_weight_by_exposure` reemplaza el sector y el P/E de un símbolo cuando el guardado es un placeholder y el nuevo holding trae uno real.
+
+### Important assumptions
+
+- El reparto justo de `sector_exposure` usa el total completo (con lo desconocido) y no solo lo clasificado: cambia menos el comportamiento actual. Detalle en `docs/DECISIONS.md` (2026-10-04).
+- Una fila con placeholder que igual queda marcada por su peso en el portafolio muestra un `pct_of_sector` calculado sobre el grupo del placeholder; es engañoso y se acepta por ahora. Cómo narrar la parte sin sector queda para el refinamiento del prompt (#20, comentario del 2026-10-04).
+- En la captura de Thunderhound el único cambio real es el de las dos filas coreanas (`high` → `normal`); en `sectors` ningún nivel cambió (`Unknown` era 10,55% y ya salía `normal`; solo ocupaba un lugar en el reparto).
+- No cubierto: un `.info` de yfinance que responde con datos raros en vez de fallar cae en `Unknown`, no en `Unavailable`. `sector_exposure` y `concentration` no avisan en su salida cuánto del portafolio no tiene sector; eso lo ve el prompt (#18, #20).
+
+### Location
+
+- `app/services/market_data.py` (fallback y aviso), `app/types.py` (constantes y docstrings), `app/services/market_data_provider.py` (usa `UNKNOWN_SECTOR`), `app/metrics/concentration.py`, `app/metrics/sector_exposure.py`, `app/metrics/context.py` (`_weight_by_exposure`).
+- Commits: `9fbddb1` (aviso y `Unavailable`), `545061d` (placeholders fuera de los niveles), `11a479f` (sector real entre ETFs).
+
+### Tests
+
+- 202 tests verdes (eran 193) y `uv run mypy app/` sin errores. Cambiados dos de `tests/test_market_data.py` que asumían `Unknown` y sin aviso; nuevos: aviso por ETF, el fallo no se cachea, `Unknown` sí se cachea, nivel `normal` para ambos placeholders en `concentration` y `sector_exposure`, sector real entre ETFs (en los dos órdenes) y un aviso único por ETF en `_build_holdings`.
+- Los tests de `concentration`, `sector_exposure` y `_weight_by_exposure` fallan si se saca el cambio.
+- Con yfinance real y la red cortada (proxy muerto, datos de los ETFs simulados): dos empresas con `Unavailable`, un solo `dataset_omitted` y nada escrito en la caché. Una línea de log por empresa, sin traceback.
+- Comparación contra la captura real de Thunderhound, antes y después, para `concentration` y `sectors`. No se corrió `scripts/smoke_test.py` (necesita Yahoo y Ollama reales).
+
+### Issues
+
+- Cerrado por esta unidad: #30.
