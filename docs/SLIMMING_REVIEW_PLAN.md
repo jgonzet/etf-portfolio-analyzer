@@ -46,8 +46,12 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
   `market_data.py` repeats that pattern five times (profile, holdings, asset
   classes, equity holdings, fund operations). Gain: roughly 100 lines, and #29
   (report stale cache served) becomes a change in one place instead of five.
-  Risk: low, `tests/test_market_data.py` pins the behavior. Decision: pending;
-  recommended to go first.
+  Risk: low, `tests/test_market_data.py` pins the behavior. Decision: DONE
+  2026-10-03 (commit `ece74ca`). Correction: those tests covered only two of
+  the five getters, so tests for the other three were added first. Applied to
+  the four identical getters; `get_company_profile` was left out on purpose
+  (it differs, see #30). Verified by comparing old and new output on real
+  runs (see PROGRESS 2026-10-03).
 - **B. [RETRACTED 2026-10-02] Parser `isnull()` check.** The first version of
   this plan claimed the check could never fire because `.astype(str)` turns an
   empty value into the text `"nan"`. That is wrong for this project's pandas

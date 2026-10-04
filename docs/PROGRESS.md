@@ -2,17 +2,17 @@
 
 ## Next
 
-Primero #31: terminar la revisión de simplificación de la app. El plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md`; las 7 etapas ya están recorridas (incluido el
-repaso de issues, que bajó la lista de 27 a 20). Falta decidir y ejecutar de a
-una cosa los candidatos a recortar que quedaron pendientes en el plan
-(sección "Cut candidates" de cada etapa), y resolver qué hallazgos a verificar
-merecen un issue. Después #32: Ollama trunca sin avisar el prompt de
-concentración (~10 mil tokens contra un contexto de 4096); se analiza por
-separado y condiciona lo que se juzgue en #20 y #21. Lo que dejó la revisión
-de caminos de fallo del 2026-10-01 (#29, #30) queda a continuación.
+Seguimos con #31 (revisión de simplificación de la app); el plan vive en
+`docs/SLIMMING_REVIEW_PLAN.md`. El candidato A (un solo helper de caché) ya
+está hecho. Lo que sigue es C y D juntos: decidir con vos si el frontend nuevo
+(#16) va a mostrar `pb`/`ps`/`pcf`, el spread de valuación y el costo anual
+(`expense_ratio`); de eso depende si se recortan. Después K, E y F. Después
+#32: Ollama trunca sin avisar el prompt de concentración (~10 mil tokens contra
+un contexto de 4096); se analiza por separado y condiciona lo que se juzgue en
+#20 y #21. Lo que dejó la revisión de caminos de fallo del 2026-10-01 (#29,
+#30) queda a continuación; #29 ahora es un cambio en un solo lugar.
 
-Synced at: 9c034d3
+Synced at: ece74ca
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -294,3 +294,41 @@ El prompt exacto de cada narración viajaba en la respuesta HTTP de `/analyze` (
 
 - `uv run pytest` → 140 verdes; `uv run mypy` sin errores. No se agregaron tests: se ajustaron los dos de `test_analyze_endpoint.py` que esperaban el prompt en la respuesta (ahora comprueban que no está, que el log sí lo tiene y que el diccionario compartido no se muta).
 - `scripts/smoke_test.py` completo, con Ollama y yfinance reales, con `data/sample.csv` y con el portfolio rico: salió con código 0 las dos veces.
+
+## 2026-10-03 — Un solo helper de caché para cuatro getters de market_data (candidato A de #31)
+
+### Purpose
+
+`app/services/market_data.py` repetía cinco veces la misma secuencia: mirar el caché, pedir al proveedor, servir la copia vieja si el pedido falla y guardar el resultado. Se unificaron los cuatro getters que eran idénticos, para que el aviso de "copia vieja servida" (lo que pide #29) quede en un solo lugar. Es un refactor: no cambia lo que devuelve la app.
+
+### Input
+
+Sin cambios: cada getter recibe un ticker (`get_etf_holdings`, `get_asset_classes`, `get_equity_holdings`, `get_fund_operations`).
+
+### Output
+
+Sin cambios. Las respuestas, los archivos de caché (`etf_holdings.json`, `asset_classes.json`, `equity_holdings.json`, `fund_operations.json`) y los warnings de copia vieja son los mismos que antes.
+
+### Logic
+
+1. `_cached_fetch(cache, key, fetch, label)` hace el recorrido completo: con `CACHE_ENABLED` busca en el caché; si no está, llama a `fetch`; si `fetch` falla y hay copia vieja la devuelve con un warning (`Serving stale cached <label> for <key> (refetch failed)`); si no hay copia, re-lanza el error; si `fetch` funciona, guarda y devuelve.
+2. Cada getter es una llamada al helper con su propio caché y su función del proveedor. Cada tipo de dato sigue en su archivo y no se mezclan.
+3. El caché y `CACHE_ENABLED` se leen al llamar, no al importar: los tests los reemplazan con `monkeypatch` sobre el módulo.
+4. `get_company_profile` no se tocó: se comporta distinto (no avisa copia vieja y devuelve `Unknown`/`None` en vez de re-lanzar), y eso se decide en #30.
+
+### Important assumptions
+
+- El plan decía que `tests/test_market_data.py` ya fijaba el comportamiento de los cinco getters; no era así: solo cubría `get_etf_holdings` y `get_company_profile`. Por eso se agregaron tests antes de dar el refactor por bueno.
+- El texto exacto del warning cambió de forma mínima en holdings: antes decía "holdings", ahora usa la etiqueta que le pasa el getter (igual para los demás).
+
+### Location
+
+- `app/services/market_data.py` (`_cached_fetch` y los cuatro getters)
+- `tests/test_market_data.py`
+- Commit: `ece74ca`.
+
+### Tests
+
+- `uv run pytest` → 161 verdes (eran 140); `uv run mypy app/` sin errores. Los 21 tests nuevos van parametrizados sobre los cuatro getters: un solo fetch y luego caché, cada getter escribe solo su archivo, el mismo ticker en los cuatro no mezcla valores, copia vieja con warning si falla el refetch, re-lanza si no hay nada cacheado, y con el caché apagado no se toca ningún archivo. Se comprobó que detectan un error real cruzando a propósito dos cachés (fallaron 3).
+- Comparación contra el código anterior (el commit previo, corrido en un worktree temporal) sobre `parse_portfolio` → `build_context` → `run_all`, sin LLM: salida idéntica byte a byte con el portfolio local de ~150 holdings en cuatro escenarios (caché vigente; caché vencido con red caída simulada, con los mismos 58 warnings; caché vacío con yfinance real, con los cinco archivos de caché iguales; sin caché y sin red). No se comparó la narración del LLM, que varía entre corridas.
+- `scripts/smoke_test.py` completo contra el servidor real: `OK`, con los warnings de copia vieja de las cuatro etiquetas en el log.
