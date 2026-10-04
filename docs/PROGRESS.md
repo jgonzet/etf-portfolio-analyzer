@@ -5,15 +5,15 @@
 Terminar #31 (revisión de simplificación de la app); el plan vive en
 `docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
 (valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin
-cambios) y E (sin `ctx["portfolio"]`). Siguen, en este orden: F (unificar el
-helper de nivel de sobre-exposición), L junto con #32 (fixtures sintéticos y
+cambios) E (sin `ctx["portfolio"]`) y F (un solo helper de nivel de
+sobre-exposición). Sigue, en este orden: L junto con #32 (fixtures sintéticos y
 preview con el tamaño real del prompt de concentración; Ollama lo trunca sin
 avisar, ~10 mil tokens contra un contexto de 4096), mantenimiento menor (N, P,
 Q, R; O espera a #16) y, al final, decidir qué hallazgos "a verificar" del plan
 merecen un issue. G, H y J se dejan como están salvo que molesten. #29 y #30
 quedan para otra sesión, una vez completo #31.
 
-Synced at: 4d56a9b
+Synced at: bdf22a1
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -444,4 +444,40 @@ Se borró el campo del tipo y la línea en `build_context`; se ajustaron los tes
 
 - `uv run pytest` → 149 verdes (sin cambios de cantidad); `uv run mypy app/ tests/` sin errores.
 - Comparación contra el código anterior sobre el portfolio local de ~150 holdings, caché congelado, sin LLM: salida idéntica byte a byte.
+- `scripts/smoke_test.py` completo contra el servidor real: `OK`.
+
+## 2026-10-03 — Un solo helper de nivel de sobre-exposición para sectores y holdings (candidato F de #31)
+
+### Purpose
+
+`sector_exposure` y `concentration` tenían cada uno su copia de la misma función (comparar una exposición con su "parte justa" y devolver `normal`/`moderate`/`high`), con umbrales distintos. Los de sectores eran constantes con nombre; los de holdings (2 y 3) estaban escritos a mano en el código, lo que dificulta retocarlos (#15).
+
+### Input
+
+Sin cambios.
+
+### Output
+
+Sin cambios en la respuesta de `/analyze`: mismos niveles para cada sector y cada holding.
+
+### Logic
+
+1. `overweight_level(exposure_usd, fair_share_usd, moderate_multiplier, high_multiplier)` en `app/metrics/levels.py`: devuelve `normal` si la parte justa es cero; `high` si la razón llega al múltiplo alto; `moderate` si llega al medio; `normal` si no.
+2. `sector_exposure` la llama con `SECTOR_MODERATE_MULTIPLIER`/`SECTOR_HIGH_MULTIPLIER` (1.5 y 2.0, sin cambios); `concentration` con las nuevas `HOLDING_MODERATE_MULTIPLIER`/`HOLDING_HIGH_MULTIPLIER` (2.0 y 3.0).
+3. Las dos funciones viejas se borraron. La explicación de qué es la "parte justa" de cada caso quedó como comentario donde se calcula.
+
+### Important assumptions
+
+- El helper vive en un archivo nuevo porque ningún módulo existente le correspondía (`context.py` es de entrada de datos y las métricas deben seguir independientes entre sí). El registro de métricas lo importa sin problema: no registra nada.
+- El ahorro de líneas es casi nulo; el beneficio es una sola definición y umbrales con nombre para #15.
+
+### Location
+
+- `app/metrics/levels.py` (nuevo), `app/metrics/sector_exposure.py`, `app/metrics/concentration.py`.
+- Commit: `bdf22a1`.
+
+### Tests
+
+- `uv run pytest` → 149 verdes, `uv run mypy` sin errores; los tests existentes de ambas métricas cubren los umbrales exactos (1.5x, 2x, 3x) y los casos de cero.
+- Comparación contra el código anterior: una grilla de 96 casos de borde (razones justo debajo y justo en cada umbral, parte justa cero, muy chica y grande) da resultados idénticos con los dos juegos de umbrales; y la salida real del portfolio local de ~150 holdings (con niveles normal, moderate y high presentes) es idéntica byte a byte.
 - `scripts/smoke_test.py` completo contra el servidor real: `OK`.

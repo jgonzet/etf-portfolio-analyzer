@@ -157,14 +157,19 @@ isolated from each other. Most of the weight is data computed for later use.
   Re-checked that nothing reads it (the `"portfolio"` key in
   `asset_class.py` is that metric's own result, not the context); real
   output identical before and after.
-- **F. Two copies of the small "fair-share level" helper** (only the helper,
+- **[DONE] F. Two copies of the small "fair-share level" helper** (only the helper,
   not the metrics: `sector_exposure` measures concentration by sector and
   `concentration` by company, and they stay separate).
   `sector_exposure._concentration_level` and `concentration._overweight_level`
   do the same ratio-to-label step with different thresholds. One helper taking
   the thresholds. Small gain. Related: sector thresholds are named constants
   but concentration's `2`/`3` are inline literals, which works against #15
-  (tuning the multipliers). Decision: pending.
+  (tuning the multipliers). Decision: DONE 2026-10-03 (commit `bdf22a1`).
+  One `overweight_level(exposure, fair_share, moderate, high)` in the new
+  `app/metrics/levels.py` (nothing existing fit: `context.py` is data input);
+  concentration's 2/3 are now `HOLDING_*_MULTIPLIER` constants. The net line
+  count is about the same; the gain is one definition and named thresholds
+  for #15. Verified old vs new on a 96-case boundary grid and on real output.
 
 ### Smaller repetitions (low priority, may not be worth abstracting)
 - "iterate `etf_usd_exposure`, read this ETF's raw data from `ctx`, skip if
@@ -540,16 +545,15 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, I, K, M.
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, M.
 Order, not a decision:
-1. **F**: mechanical and small.
-2. **L**, together with #32: both are about previewing the concentration
+1. **L**, together with #32: both are about previewing the concentration
    prompt at its real size.
-3. Housekeeping: **N** (ask before deleting), **P**, **Q** (verify first),
+2. Housekeeping: **N** (ask before deleting), **P**, **Q** (verify first),
    **R**. **O** waits for #16.
-4. **G, H, J**: leave as they are unless something hurts (still needs the
+3. **G, H, J**: leave as they are unless something hurts (still needs the
    user's confirmation to mark them `[KEPT]`).
-5. Triage of the "things to verify" lists: several findings are not slimming
+4. Triage of the "things to verify" lists: several findings are not slimming
    (parser gaps, event loop and cache thread-safety, raw exception text in
    responses, upload limits). Decide which deserve an issue, preferably
    folding them into existing ones rather than opening many new ones.
