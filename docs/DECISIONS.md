@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## An upload with an unusable quantity is rejected with a 400, never corrected
+**Date:** 2026-10-04
+**Chose:** `parse_portfolio` answers 400, with the reason and the CSV line, to a blank, zero or negative `quantity`; also to an empty, binary or unreadable file and to a header-only file. Nothing in the upload is changed to make it pass.
+**Rejected:** Turning a negative quantity into a positive one — if it was a short position, every metric would count it as a long one, and the response would look normal. Accepting it as is — the analysis doesn't model short positions, so the exposure numbers would be wrong without a sign of it. Accepting a blank quantity as `NaN` — it flows through the calculations and fails at the end, when the response is serialized.
+**Reasoning:** A bad upload should say what is wrong with it, and the user can fix the file in seconds. Silently correcting an input hides the problem and falsifies the result. Short positions, if ever wanted, are a separate feature with their own decision.
+**Source:** This session (2026-10-04); #35; commit `9a4112c`.
+
 ## A failed sector lookup gets its own sector, `Unavailable`, and neither placeholder counts as a sector
 **Date:** 2026-10-04
 **Chose:** A company profile lookup that fails with nothing cached returns sector `"Unavailable"` (never cached) and adds a `dataset_omitted` issue for `company_profiles`, one per ETF. `"Unknown"` stays for a provider answer with no sector, and is still cached. Holdings with either sector get `sector_overweight_level: "normal"` in `concentration`; in `sector_exposure` they take no slot in the fair share and are never flagged, but stay in `sectors`. A symbol held through several ETFs takes the first real sector, not the first one found.

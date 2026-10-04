@@ -2,9 +2,10 @@
 
 ## Next
 
-No next step defined yet: it is decided at the start of the next session.
+1. #34 — Move build_context off the event loop and make the market-data cache thread-safe
+2. #16 — Update the frontend to render the closed insight data and visualizations
 
-Synced at: 11a479f
+Synced at: 9a4112c
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -211,3 +212,42 @@ El sector y el P/E de cada holding (`get_company_profile`) y las filas ponderada
 ### Issues
 
 - Cerrado por esta unidad: #30.
+
+## 2026-10-04 — Subidas de portafolio inválidas devuelven un 400 claro (#35)
+
+### Purpose
+
+Que un CSV mal armado diga qué le pasa, en lugar de caer en un 500 o en un 502 que habla de datos de mercado.
+
+### Input
+
+El archivo subido a `POST /analyze`, leído por `parse_portfolio`.
+
+### Output
+
+`parse_portfolio` levanta un 400 con motivo para: archivo vacío, binario o no UTF-8 / CSV ilegible, solo encabezado (`The portfolio has no positions.`), `quantity` en blanco, en cero o negativa (estas tres con el número de línea del CSV). Lo que ya daba 400 (faltan columnas, ticker en blanco, cantidad no numérica) sigue igual, con su mensaje.
+
+### Logic
+
+1. La lectura del CSV se envuelve: `EmptyDataError` → "empty file"; `UnicodeDecodeError` y `ParserError` → "not a valid UTF-8 CSV".
+2. Después de validar columnas y normalizar tickers, un DataFrame vacío → "no positions".
+3. Se recorren las cantidades; la primera en blanco (NaN) o `<= 0` corta con su línea (`índice + 2`: encabezado y base 0).
+
+### Important assumptions
+
+- Una cantidad negativa se rechaza, no se convierte: podría ser una posición corta y el análisis no la modela. Detalle en `docs/DECISIONS.md` (2026-10-04).
+- Un ticker duplicado sigue aceptándose; se maneja más adelante.
+- No probado de punta a punta contra `/analyze` con un archivo real; el 400 sale de `parse_portfolio`, antes de `build_context`.
+
+### Location
+
+`app/parser/portfolio_parser.py`, `tests/test_portfolio_parser.py`. Commit `9a4112c`.
+
+### Tests
+
+- 208 tests verdes (eran 202) y `uv run mypy app/` sin errores. Nuevo: un test parametrizado con un caso por motivo (verifica el 400 y el mensaje exacto).
+- Los 9 casos (los 6 nuevos, ticker en blanco, cantidad con texto y un CSV válido) corridos a mano contra `parse_portfolio` antes de escribir los tests.
+
+### Issues
+
+- Cerrado por esta unidad: #35.
