@@ -18,7 +18,6 @@ def make_context(
     etf_usd_exposure: dict[str, float], asset_classes: dict[str, AssetClassRaw]
 ) -> MetricContext:
     return {
-        "portfolio": [],
         "holdings": [],
         "weighted": [],
         "etf_usd_exposure": etf_usd_exposure,

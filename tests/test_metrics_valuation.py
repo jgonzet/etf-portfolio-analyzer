@@ -31,7 +31,6 @@ def make_context(
     weighted: list[ExposureBySymbol] | None = None,
 ) -> MetricContext:
     return {
-        "portfolio": [],
         "holdings": [],
         "weighted": weighted or [],
         "etf_usd_exposure": etf_usd_exposure,

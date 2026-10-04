@@ -26,7 +26,6 @@ T = TypeVar("T")
 
 
 class MetricContext(TypedDict):
-    portfolio: list[Position]
     holdings: list[Holding]
     weighted: list[ExposureBySymbol]
     etf_usd_exposure: dict[str, float]
@@ -43,7 +42,6 @@ def build_context(portfolio: list[Position]) -> MetricContext:
     etfs = etf_usd_exposure.keys()
 
     return {
-        "portfolio": portfolio,
         "holdings": holdings,
         "weighted": weighted,
         "etf_usd_exposure": etf_usd_exposure,

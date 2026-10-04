@@ -318,7 +318,6 @@ def test_build_context_assembles_all_fields_from_the_pipeline(
 
     ctx = build_context(portfolio)
 
-    assert ctx["portfolio"] == portfolio
     assert ctx["holdings"] == holdings
     assert ctx["excluded"] == excluded
     assert ctx["etf_usd_exposure"] == {"VOO": pytest.approx(4000.0)}

@@ -24,7 +24,6 @@ def make_exposure(
 
 def make_context(weighted: list[ExposureBySymbol]) -> MetricContext:
     return {
-        "portfolio": [],
         "holdings": [],
         "weighted": weighted,
         "etf_usd_exposure": {},

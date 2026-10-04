@@ -7,7 +7,6 @@ from app.metrics.registry import register_metric, run_all
 
 def make_context() -> MetricContext:
     return {
-        "portfolio": [],
         "holdings": [],
         "weighted": [],
         "etf_usd_exposure": {},
