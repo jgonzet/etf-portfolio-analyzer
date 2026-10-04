@@ -2,15 +2,15 @@
 
 ## Next
 
-Terminar #31 (revisión de simplificación de la app); el plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md`. Ya se decidieron todos los candidatos de
-recorte (hechos o mantenidos). Falta decidir qué hallazgos "a verificar" del
-plan merecen un issue (preferiblemente sumados a issues existentes) y dónde
-dejar el candidato O (el texto de `docs/INSIGHTS.md`), que espera a #16; con
-eso se cierra #31. El truncamiento del prompt de concentración es #32, un issue
-aparte; #29 y #30 quedan para otra sesión, una vez completo #31.
+#31 (revisión de simplificación) quedó completa: todos los candidatos están
+decididos y los hallazgos se repartieron en issues (ver "Outcome" en
+`docs/SLIMMING_REVIEW_PLAN.md`); solo falta cerrarla en GitHub. Sigue #29:
+decidir cómo informa `/analyze` los datos degradados (ETFs descartados en
+silencio, caché viejo servido sin avisar, 502 genérico) y aplicarlo; ya tiene
+varios hallazgos sumados. Después #30 y #32 (Ollama trunca sin avisar el prompt
+de concentración, lo que condiciona #20 y #21).
 
-Synced at: c03ac84
+Synced at: 2c8895b
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -573,3 +573,46 @@ Sin cambios.
 - `uv run pytest` → 149 verdes (mismos que antes: se ajustaron los de estado de git, y uno nuevo comprueba que no se guardan nombres ni contenidos de archivos); `uv run mypy` sin errores.
 - `dirty` comparado con la lógica anterior en 11 situaciones de git reales en repos temporales (limpio, modificado, en subcarpeta, borrado, archivo nuevo, carpeta nueva, archivo staged nuevo y modificado, archivo ignorado, nombre con caracteres no ASCII, carpeta vacía): idéntico en todas.
 - `scripts/smoke_test.py` completo contra el servidor real (chequea el log de corridas): `OK`.
+
+## 2026-10-03 — Mensajes de error del backend en inglés y referencias de documentación corregidas (hallazgos de #31)
+
+### Purpose
+
+El backend mezclaba mensajes de error en español con el resto del código en inglés. El usuario decidió que los mensajes de error van en inglés. De paso se corrigieron referencias viejas a `docs/insights.md` y el docstring desactualizado de `market_data_provider.py`.
+
+### Input
+
+Sin cambios.
+
+### Output
+
+Cambia el texto de diez mensajes, en la respuesta de `/analyze` o en los campos que ella trae:
+- `detail` del 502 en `main.py` (dos) y `reason` de `metrics_status` (dos `ValueError` de `asset_class` y `valuation`).
+- `detail` de `excluded_etfs` (tres mensajes del proveedor: dos de "Could not fetch ..." y "Ticker not found").
+- El `summary` de una narración sin datos ("Not enough data to generate an analysis.") o cuya llamada al LLM falló ("LLM analysis unavailable (...)", tres lugares).
+
+Los prompts y el texto que escribe el modelo siguen en español. El frontend actual (`app/static/`) sigue con su texto en español: se reconstruye en #16.
+
+### Logic
+
+Solo cambió el texto de los mensajes; ni los códigos de error (`error`, `reason`, `available`) ni la lógica. Se buscaron con un recorrido de todos los textos del código (la primera búsqueda por palabras se había salteado dos).
+
+### Important assumptions
+
+- Los mensajes no se usan como clave en ningún lado (se buscó en `app/`, `tests/`, `scripts/`); solo dos tests comparaban texto y se ajustaron.
+- Un narrador sin datos mostrará en inglés su texto de reemplazo mientras los análisis reales salen en español; es lo pedido y queda anotado en la lista de seguimiento (#36).
+
+### Location
+
+- `app/main.py`, `app/metrics/asset_class.py`, `app/metrics/valuation.py`, `app/services/llm.py`, `app/services/market_data_provider.py`, `app/narration/registry.py`, `app/metrics/sector_exposure.py` (un comentario), `tests/test_metrics_asset_class.py`, `tests/test_metrics_valuation.py`.
+- Commit: `2c8895b`. Decisión en `docs/DECISIONS.md`.
+
+### Tests
+
+- `uv run pytest` → 149 verdes, `uv run mypy` sin errores.
+- Cada mensaje se provocó por su camino real: Ollama inalcanzable, respuesta vacía, narrador sin datos, narrador que lanza error, métricas sin ETFs, fallo de datos de mercado (502), sin holdings (502) y el clasificador del proveedor en sus dos ramas. Se vio el texto nuevo en cada uno.
+- `scripts/smoke_test.py` completo contra el servidor real: `OK`.
+
+### Issues
+
+- Abrió: #34, #35 y #36 (hallazgos de la revisión). Se agregaron comentarios a #29, #28, #24 y #16.

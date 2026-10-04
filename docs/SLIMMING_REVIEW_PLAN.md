@@ -11,8 +11,8 @@ How to read this file:
   lost, and a `Decision:` line; a decided one is tagged `[DONE]` or `[KEPT]`
   in its title) and **things to verify** (claims not yet confirmed; each says
   what was and wasn't checked).
-- The last section, "Still to do", is the live list of what is pending. It is
-  edited every time a candidate closes.
+- The last section, "Outcome", records how the review ended and where each
+  finding went.
 - Dates: stages 1–4 were read on 2026-10-01, stages 5–7 on 2026-10-02.
 - The last section suggests an order for continuing.
 
@@ -35,7 +35,7 @@ Observations carried to later stages:
 - The frontend renders little of what the backend computes (#16). Answered in
   stage 5: it reads only `sectors`.
 
-## 2. Data input: parser, market_data_provider, cache, market_data [OPEN]
+## 2. Data input: parser, market_data_provider, cache, market_data [RESOLVED]
 
 Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
 `market_data_provider.py` (yfinance). Read in full on 2026-10-01.
@@ -116,7 +116,7 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
   `main.py` are in Spanish while the rest of the code is English. Decide if
   that is deliberate (user-facing text) or leftover.
 
-## 3. Computation: metrics/context.py and the 6 metrics [OPEN]
+## 3. Computation: metrics/context.py and the 6 metrics [RESOLVED]
 
 Read in full on 2026-10-01: `registry.py`, `__init__.py`, `context.py` and the
 six metrics. Overall the metrics are small, readable, one file each, and
@@ -208,7 +208,7 @@ isolated from each other. Most of the weight is data computed for later use.
 - **Stale reference:** `valuation.py` and `sector_exposure.py` cite
   `docs/insights.md` (lowercase); the file is `docs/INSIGHTS.md`.
 
-## 4. Narration: llm.py, narration registry, the 5 narrators [OPEN]
+## 4. Narration: llm.py, narration registry, the 5 narrators [RESOLVED]
 
 Read in full on 2026-10-01: `llm.py`, `narration/__init__.py`, `registry.py`
 and the five narrators. Each narrator is 55–90 lines, of which most is
@@ -282,7 +282,7 @@ or what goes into it is parked for the per-insight refinement issues (#18,
 - **`enriched: dict` and `NarratorFn = Callable[[dict], ...]`** are untyped
   at the same boundary seen in stage 3 (metrics return `dict`). See stage 5.
 
-## 5. Output: main.py, types.py, runs_log, frontend [OPEN]
+## 5. Output: main.py, types.py, runs_log, frontend [RESOLVED]
 
 Read in full on 2026-10-02: `main.py`, `types.py`, `runs_log.py`,
 `static/app.js` and `static/index.html`.
@@ -373,7 +373,7 @@ UI consumes almost nothing.
 - **Frontend text is Spanish, `<html lang="es">`**, while README and code are
   English. Deliberate (UI) but worth recording.
 
-## 6. Periphery: scripts, tests, CI, Dockerfile, docs [OPEN]
+## 6. Periphery: scripts, tests, CI, Dockerfile, docs [RESOLVED]
 
 Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
 `.gitignore`, the issue templates, the shape of `tests/`, and the structure of
@@ -575,17 +575,13 @@ milestone meanings live: in GitHub itself (descriptions), with the rule in the
 user's global CLAUDE.md ("Roadmap") and the reasoning in DECISIONS 2026-09-29;
 no file in the repo lists the values, on purpose.
 
-## Still to do (live list)
+## Outcome (2026-10-03): the review is complete
 
-Only what is pending; a candidate leaves this list when it gets its
-`[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, G, H,
-I, J, K, L, M, N, P, Q, R. Order, not a decision:
-1. Triage of the "things to verify" lists: several findings are not slimming
-   (parser gaps, event loop and cache thread-safety, raw exception text in
-   responses, upload limits). Decide which deserve an issue, preferably
-   folding them into existing ones rather than opening many new ones.
-2. **O** waits for #16 (`docs/INSIGHTS.md` prompt drafts and the pb/ps/pcf
-   text): decide where to leave it so it is not lost when #31 closes.
+Every cut candidate has a decision (`[DONE]`, `[KEPT]` or retracted): A, B (retracted), C, D, E, F, G, H, I, J, K, L, M, N, P, Q, R. The "things to verify" were triaged as follows:
 
-Out of this review, for a later session once it is complete: #29, #30. Also outside it: #32 (truncation of the concentration prompt) and, for the synthetic fixtures, #24.
+- **Resolved during the review:** the runs log possibly storing a secret (J), the issue templates (Q), the P/E fetch failure modes (documented in #29), the stale doc references in code and the Spanish backend error messages (commit `2c8895b`, DECISIONS 2026-10-03).
+- **Added to existing issues:** #29 (`get_company_profile` differing, ETFs with empty holdings, raw exception text in responses, corrupt cache read as empty, `etf.info` read outside the `try`), #28 (no upload limits), #24 (the `pyproject.toml` placeholder description), #16 (candidate O: the `docs/INSIGHTS.md` clean-up waits for the frontend).
+- **New issues:** #34 (event loop blocked by `build_context` and cache not thread-safe), #35 (invalid uploads should get a clear 400), #36 (watch list of low-priority findings, open to new items).
+- **Not turned into anything:** `ipython` stays as a dev dependency (the user uses it).
+
+Outside the review: #29 and #30 for a later session, #32 (truncation of the concentration prompt) and #24 (synthetic fixtures and history clean-up). With this, #31 has nothing left to do.

@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## Backend error messages are in English; prompts and the model's answers stay in Spanish
+**Date:** 2026-10-03
+**Chose:** Every message the backend itself produces when something fails is in English: the HTTP error details in `main.py`, the `ValueError`s of the metrics (they end up in `metrics_status[...].reason`), the provider's not-found and fetch-error messages (they end up in `excluded_etfs[...].detail`), and the fallback `summary` texts of a narration that has no data or whose LLM call failed ("Not enough data to generate an analysis.", "LLM analysis unavailable (...)"). The prompts, and the text the model writes, stay in Spanish.
+**Rejected:** Leaving the user-facing error strings in Spanish (the earlier state, mixed with English everywhere else): the user wants error messages in English, and it was inconsistent with the English code, comments and README. Translating the prompts too: their language is an instruction to the model about the language of its answer, not a message from the backend.
+**Reasoning:** Ten messages were changed (a scan of every string literal in `app/` found them; the first word-based search had missed two). Each was triggered through its real code path to check the new text appears. The frontend (`app/static/`) still shows Spanish text such as "No se pudo contactar la API"; it is going to be rebuilt (#16), and the UI language is listed in the watch list (#36).
+**Source:** This session (2026-10-03); slimming review (#31), "things to verify" of stages 2 and 3; commit `2c8895b`.
+
 ## The runs log keeps the commit and a dirty flag, not the diff or the untracked file names
 **Date:** 2026-10-03
 **Chose:** Each run line records `commit` (short hash of HEAD) and `dirty` (whether the working tree differed from it: tracked changes or non-ignored untracked files). The `diff` and `untracked` fields are gone; `dirty` now comes from one `git status --porcelain` call instead of `git diff HEAD` plus `git ls-files`.
