@@ -21,6 +21,13 @@ HOLDINGS_VOO: list[RawHolding] = [
 ]
 
 
+_OTHER_CACHE_FILES = {
+    "_asset_classes_cache": "asset_classes.json",
+    "_equity_holdings_cache": "equity_holdings.json",
+    "_fund_operations_cache": "fund_operations.json",
+}
+
+
 def _raise_value_error(*args: object, **kwargs: object) -> NoReturn:
     raise ValueError("yfinance unavailable")
 
@@ -38,6 +45,12 @@ def isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "_company_profile_cache",
         JsonFileCache(tmp_path / "company_profiles.json", market_data.CACHE_TTL_SECONDS),
     )
+    for attr, filename in _OTHER_CACHE_FILES.items():
+        monkeypatch.setattr(
+            market_data,
+            attr,
+            JsonFileCache(tmp_path / filename, market_data.CACHE_TTL_SECONDS),
+        )
     monkeypatch.setattr(market_data, "CACHE_ENABLED", True)
     return tmp_path
 
@@ -167,3 +180,140 @@ def test_get_company_profile_serves_stale_when_fetch_fails(
     monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
 
     assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
+
+
+# --- the four getters that share _cached_fetch ---------------------------
+#
+# (getter name, provider function name, cache file, value it returns)
+_SHARED_GETTERS = [
+    ("get_etf_holdings", "fetch_etf_holdings", "etf_holdings.json", [{"Symbol": "NVDA"}]),
+    ("get_asset_classes", "fetch_asset_classes", "asset_classes.json", {"stockPosition": 0.9}),
+    ("get_equity_holdings", "fetch_equity_holdings", "equity_holdings.json", {"pe": 25.0}),
+    ("get_fund_operations", "fetch_fund_operations", "fund_operations.json", {"expense_ratio": 0.03}),
+]
+_SHARED_IDS = [g[0] for g in _SHARED_GETTERS]
+
+
+@pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
+def test_shared_getter_miss_fetches_once_then_hits_cache(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    getter: str,
+    fetcher: str,
+    filename: str,
+    value: object,
+) -> None:
+    calls: list[str] = []
+
+    def fake_fetch(ticker: str) -> object:
+        calls.append(ticker)
+        return value
+
+    monkeypatch.setattr(provider, fetcher, fake_fetch)
+    get = getattr(market_data, getter)
+
+    assert get("VOO") == value
+    assert get("VOO") == value
+    assert calls == ["VOO"]
+    stored = json.loads((isolated_cache / filename).read_text(encoding="utf-8"))
+    assert stored["VOO"]["value"] == value
+
+
+@pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
+def test_shared_getter_writes_only_its_own_cache_file(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    getter: str,
+    fetcher: str,
+    filename: str,
+    value: object,
+) -> None:
+    monkeypatch.setattr(provider, fetcher, lambda ticker: value)
+
+    getattr(market_data, getter)("VOO")
+
+    assert [p.name for p in isolated_cache.iterdir()] == [filename]
+
+
+def test_shared_getters_do_not_mix_values_for_the_same_ticker(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _, fetcher, _, value in _SHARED_GETTERS:
+        monkeypatch.setattr(provider, fetcher, lambda ticker, v=value: v)
+
+    for getter, _, _, _ in _SHARED_GETTERS:
+        getattr(market_data, getter)("VOO")
+    # drop the provider: every answer below must come from its own cache
+    for _, fetcher, _, _ in _SHARED_GETTERS:
+        monkeypatch.setattr(provider, fetcher, _raise_value_error)
+
+    for getter, _, _, value in _SHARED_GETTERS:
+        assert getattr(market_data, getter)("VOO") == value
+
+
+@pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
+def test_shared_getter_serves_stale_copy_with_warning_when_refetch_fails(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    getter: str,
+    fetcher: str,
+    filename: str,
+    value: object,
+) -> None:
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    monkeypatch.setattr(provider, fetcher, lambda ticker: value)
+    get = getattr(market_data, getter)
+    get("VOO")  # stored at t=1000
+
+    monkeypatch.setattr(
+        "app.services.cache.time.time",
+        lambda: 1_000.0 + market_data.CACHE_TTL_SECONDS + 1,
+    )
+    monkeypatch.setattr(provider, fetcher, _raise_value_error)
+
+    with caplog.at_level(logging.WARNING):
+        assert get("VOO") == value
+
+    assert "stale" in caplog.text.lower()
+    assert "VOO" in caplog.text
+
+
+@pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
+def test_shared_getter_reraises_when_nothing_cached_and_fetch_fails(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    getter: str,
+    fetcher: str,
+    filename: str,
+    value: object,
+) -> None:
+    monkeypatch.setattr(provider, fetcher, _raise_value_error)
+
+    with pytest.raises(ValueError):
+        getattr(market_data, getter)("QQQ")
+
+
+@pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
+def test_shared_getter_cache_disabled_never_touches_cache_files(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    getter: str,
+    fetcher: str,
+    filename: str,
+    value: object,
+) -> None:
+    monkeypatch.setattr(market_data, "CACHE_ENABLED", False)
+    calls: list[str] = []
+
+    def fake_fetch(ticker: str) -> object:
+        calls.append(ticker)
+        return value
+
+    monkeypatch.setattr(provider, fetcher, fake_fetch)
+    get = getattr(market_data, getter)
+
+    assert get("VOO") == value
+    assert get("VOO") == value
+    assert calls == ["VOO", "VOO"]
+    assert list(isolated_cache.iterdir()) == []

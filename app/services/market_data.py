@@ -1,7 +1,7 @@
 import logging
 import os
 from pathlib import Path
-from typing import cast
+from typing import Callable, TypeVar, cast
 
 from app.services import market_data_provider as provider
 from app.services.cache import CacheBackend, JsonFileCache
@@ -14,6 +14,8 @@ from app.types import (
 )
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 CACHE_ENABLED = os.environ.get("ETF_CACHE_ENABLED", "1").lower() not in ("0", "false", "no")
 CACHE_DIR = Path(os.environ.get("ETF_CACHE_DIR", ".cache"))
@@ -50,114 +52,57 @@ def get_company_profile(symbol: str) -> CompanyProfile:
     return profile
 
 
-def get_etf_holdings(ticker: str) -> list[RawHolding]:
-    """Return an ETF's holdings, cached on disk with a TTL.
+def _cached_fetch(
+    cache: CacheBackend, key: str, fetch: Callable[[str], T], label: str
+) -> T:
+    """Return `key` from `cache`, fetching and storing it on a miss.
 
     On a failed refetch of an expired entry, serves the stale copy and logs a
-    warning instead of failing.
+    warning instead of failing. Re-raises if nothing is cached at all.
     """
     if CACHE_ENABLED:
-        cached = _holdings_cache.get(ticker)
+        cached = cache.get(key)
         if cached is not None:
-            return cast(list[RawHolding], cached)
+            return cast(T, cached)
 
     try:
-        holdings = provider.fetch_etf_holdings(ticker)
+        value = fetch(key)
     except Exception:
         if CACHE_ENABLED:
-            stale = _holdings_cache.get_stale(ticker)
+            stale = cache.get_stale(key)
             if stale is not None:
                 logger.warning(
-                    "Serving stale cached holdings for %s (refetch failed)", ticker
+                    "Serving stale cached %s for %s (refetch failed)", label, key
                 )
-                return cast(list[RawHolding], stale)
+                return cast(T, stale)
         raise
 
     if CACHE_ENABLED:
-        _holdings_cache.set(ticker, holdings)
-    return holdings
+        cache.set(key, value)
+    return value
+
+
+def get_etf_holdings(ticker: str) -> list[RawHolding]:
+    """Return an ETF's holdings, cached on disk with a TTL."""
+    return _cached_fetch(_holdings_cache, ticker, provider.fetch_etf_holdings, "holdings")
 
 
 def get_asset_classes(ticker: str) -> AssetClassRaw:
-    """Return an ETF's asset class breakdown, cached on disk with a TTL.
-
-    On a failed refetch of an expired entry, serves the stale copy and logs a
-    warning instead of failing. Re-raises if nothing is cached at all.
-    """
-    if CACHE_ENABLED:
-        cached = _asset_classes_cache.get(ticker)
-        if cached is not None:
-            return cast(AssetClassRaw, cached)
-
-    try:
-        asset_classes = provider.fetch_asset_classes(ticker)
-    except Exception:
-        if CACHE_ENABLED:
-            stale = _asset_classes_cache.get_stale(ticker)
-            if stale is not None:
-                logger.warning(
-                    "Serving stale cached asset classes for %s (refetch failed)", ticker
-                )
-                return cast(AssetClassRaw, stale)
-        raise
-
-    if CACHE_ENABLED:
-        _asset_classes_cache.set(ticker, asset_classes)
-    return asset_classes
+    """Return an ETF's asset class breakdown, cached on disk with a TTL."""
+    return _cached_fetch(
+        _asset_classes_cache, ticker, provider.fetch_asset_classes, "asset classes"
+    )
 
 
 def get_equity_holdings(ticker: str) -> EquityHoldingsRaw:
-    """Return an ETF's equity valuation metrics, cached on disk with a TTL.
-
-    On a failed refetch of an expired entry, serves the stale copy and logs a
-    warning instead of failing. Re-raises if nothing is cached at all.
-    """
-    if CACHE_ENABLED:
-        cached = _equity_holdings_cache.get(ticker)
-        if cached is not None:
-            return cast(EquityHoldingsRaw, cached)
-
-    try:
-        equity_holdings = provider.fetch_equity_holdings(ticker)
-    except Exception:
-        if CACHE_ENABLED:
-            stale = _equity_holdings_cache.get_stale(ticker)
-            if stale is not None:
-                logger.warning(
-                    "Serving stale cached equity holdings for %s (refetch failed)", ticker
-                )
-                return cast(EquityHoldingsRaw, stale)
-        raise
-
-    if CACHE_ENABLED:
-        _equity_holdings_cache.set(ticker, equity_holdings)
-    return equity_holdings
+    """Return an ETF's equity valuation metrics, cached on disk with a TTL."""
+    return _cached_fetch(
+        _equity_holdings_cache, ticker, provider.fetch_equity_holdings, "equity holdings"
+    )
 
 
 def get_fund_operations(ticker: str) -> FundOperationsRaw:
-    """Return an ETF's fund operations (expense ratio), cached on disk with a TTL.
-
-    On a failed refetch of an expired entry, serves the stale copy and logs a
-    warning instead of failing. Re-raises if nothing is cached at all.
-    """
-    if CACHE_ENABLED:
-        cached = _fund_operations_cache.get(ticker)
-        if cached is not None:
-            return cast(FundOperationsRaw, cached)
-
-    try:
-        fund_operations = provider.fetch_fund_operations(ticker)
-    except Exception:
-        if CACHE_ENABLED:
-            stale = _fund_operations_cache.get_stale(ticker)
-            if stale is not None:
-                logger.warning(
-                    "Serving stale cached fund operations for %s (refetch failed)", ticker
-                )
-                return cast(FundOperationsRaw, stale)
-        raise
-
-    if CACHE_ENABLED:
-        _fund_operations_cache.set(ticker, fund_operations)
-    return fund_operations
-
+    """Return an ETF's fund operations (expense ratio), cached on disk with a TTL."""
+    return _cached_fetch(
+        _fund_operations_cache, ticker, provider.fetch_fund_operations, "fund operations"
+    )
