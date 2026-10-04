@@ -2,11 +2,10 @@
 
 ## Next
 
-1. #29 — Make /analyze report degraded data (omitted per-ETF datasets, stale cache, excluded ETFs in the 502). Primero decidir cómo se informa y después aplicarlo; el issue ya tiene varios hallazgos sumados.
-2. #32 — Ollama silently truncates the concentration narration prompt (~10k tokens vs a 4096-token context). Condiciona #20 y #21.
-3. #30 — Tell apart a failed sector lookup from a company with no sector ("Unknown")
+1. #32 — Ollama silently truncates the concentration narration prompt (~10k tokens vs a 4096-token context). Condiciona #20 y #21.
+2. #30 — Tell apart a failed sector lookup from a company with no sector ("Unknown")
 
-Synced at: 38a5278
+Synced at: 60c86fe
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -113,3 +112,7 @@ El portfolio subido (CSV) y las respuestas de Yahoo Finance, o el caché en disc
 - 170 tests verdes (eran 149) y `uv run mypy app/` sin errores. Tests nuevos: `age_seconds`; el issue `stale_cache` con su antigüedad (ETF y perfil de empresa) y el caso de caché fresco sin issues; la respuesta `ok`/`degraded` y los dos 502 del endpoint; `no_holdings`; la deduplicación de issues; la razón genérica de `metrics_status`; el caché corrupto con y sin archivo; y `fetch_etf_holdings` (precio, ticker inexistente y `.info` que falla), en `tests/test_market_data_provider.py`.
 - Un test existente atrapó un error propio durante el trabajo: la lista de issues se copiaba antes de los fetch de `asset_classes`/`equity_holdings`, y perdía sus issues.
 - Los casos reales se corrieron con el proveedor falseado y sin red: portfolio sano, ticker inexistente, dataset que falla, caché de 5 días con Yahoo caído, y ningún ETF disponible.
+
+### Issues
+
+- Cerrado por esta unidad: #29.
