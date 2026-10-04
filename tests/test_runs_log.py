@@ -11,8 +11,8 @@ from app.types import GitState, LLMAnalysis
 
 OK: LLMAnalysis = {"summary": "fine", "available": True, "prompt": "the prompt"}
 NO_DATA: LLMAnalysis = {"summary": "nothing", "available": False, "error": "no_data"}
-CLEAN: GitState = {"commit": "abc1234", "dirty": False, "diff": None, "untracked": []}
-NO_GIT: GitState = {"commit": None, "dirty": None, "diff": None, "untracked": None}
+CLEAN: GitState = {"commit": "abc1234", "dirty": False}
+NO_GIT: GitState = {"commit": None, "dirty": None}
 
 requires_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -36,7 +36,6 @@ def test_log_run_appends_one_line_per_run_with_the_pairs(isolated_runs_log: Path
     assert first["input"] == "portfolio.csv"
     assert first["commit"] == "abc1234"
     assert first["dirty"] is False
-    assert first["untracked"] == []
     assert first["label"] is None
     assert first["pairs"] == [
         {"insight": "overlap", "prompt": "the prompt", "summary": "fine", "available": True, "error": None},
@@ -153,48 +152,41 @@ def test_git_state_of_a_clean_tree(repo: Path) -> None:
     assert state == {
         "commit": git(repo, "rev-parse", "--short", "HEAD").strip(),
         "dirty": False,
-        "diff": None,
-        "untracked": [],
     }
 
 
 @requires_git
-def test_git_state_with_a_modified_tracked_file_carries_the_diff(repo: Path) -> None:
+def test_git_state_with_a_modified_tracked_file_is_dirty(repo: Path) -> None:
     (repo / "tracked.txt").write_text("v2\n")
 
     state = runs_log._git_state()
 
     assert state["dirty"] is True
-    assert state["diff"] is not None and "+v2" in state["diff"]
-    assert state["untracked"] == []
 
 
 @requires_git
-def test_git_state_with_only_an_untracked_file_is_dirty_with_no_diff_but_names_the_file(repo: Path) -> None:
+def test_git_state_with_only_an_untracked_file_is_dirty(repo: Path) -> None:
+    (repo / "new_module.py").write_text("print('hi')\n")
+
+    assert runs_log._git_state()["dirty"] is True
+
+
+@requires_git
+def test_git_state_stores_no_file_names_or_contents(repo: Path) -> None:
+    (repo / "tracked.txt").write_text("secret-v2\n")
     (repo / "new_module.py").write_text("print('hi')\n")
 
     state = runs_log._git_state()
 
-    assert state["dirty"] is True
-    assert state["diff"] is None
-    assert state["untracked"] == ["new_module.py"]
+    assert set(state) == {"commit", "dirty"}
+    assert "secret" not in str(state) and "new_module" not in str(state)
 
 
 @requires_git
 def test_git_state_ignores_gitignored_files(repo: Path) -> None:
     (repo / "ignored.txt").write_text("secret\n")
 
-    state = runs_log._git_state()
-
-    assert state["dirty"] is False
-    assert state["untracked"] == []
-
-
-@requires_git
-def test_git_state_names_untracked_files_with_non_ascii_characters_verbatim(repo: Path) -> None:
-    (repo / "ñandú.txt").write_text("x\n")
-
-    assert runs_log._git_state()["untracked"] == ["ñandú.txt"]
+    assert runs_log._git_state()["dirty"] is False
 
 
 @requires_git

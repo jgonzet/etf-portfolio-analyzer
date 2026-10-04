@@ -105,21 +105,15 @@ class GitState(TypedDict):
     """Short git hash of HEAD."""
     dirty: bool | None
     """Whether the working tree differed from `commit`: tracked files changed
-    or untracked files present."""
-    diff: str | None
-    """`git diff HEAD` when tracked files changed, else `None`. With `commit`
-    it reproduces the tracked code that ran."""
-    untracked: list[str] | None
-    """Paths of untracked, non-ignored files present at the time (empty list
-    when none). Only the names are stored, not the contents, so a run with
-    any of them can't be fully reproduced from the log."""
+    or untracked (non-ignored) files present. The changes themselves are not
+    stored, so a dirty run can't be fully reproduced from the log; its
+    `prompt` is."""
 
 
 class RunRecord(GitState):
     """One line of the runs log (`app/services/runs_log.py`): a single run.
 
-    The code-version fields (`commit`, `dirty`, `diff`, `untracked`) are
-    documented on `GitState`.
+    The code-version fields (`commit`, `dirty`) are documented on `GitState`.
     """
 
     timestamp: str

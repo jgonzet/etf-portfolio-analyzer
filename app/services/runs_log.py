@@ -6,8 +6,9 @@ path is anchored to the repository root, not the working directory). The
 shape of a line is `app.types.RunRecord`, whose `pairs` are
 `app.types.RunPair` — read those two classes for what each field means.
 Each line holds the exact prompt and the answer for every insight in the
-run, plus the code version (`app.types.GitState`), so a run can be tied back
-to the code that produced it.
+run, plus the code version (`app.types.GitState`: the commit and whether the
+working tree differed from it), so a run can be tied back to the code that
+produced it. The uncommitted changes themselves are not stored.
 
 Written by `POST /analyze` for every request that reaches the narration step
 (a rejected upload or a market-data failure leaves no line), and by
@@ -104,18 +105,11 @@ def _build_record(
 def _git_state() -> GitState:
     """Return the code version of the working tree, every field `None` when git isn't usable here."""
     commit = _git("rev-parse", "--short", "HEAD")
-    diff = _git("diff", "HEAD")
-    untracked = _git("ls-files", "--others", "--exclude-standard", "-z")
-    if commit is None or diff is None or untracked is None:
-        return {"commit": None, "dirty": None, "diff": None, "untracked": None}
+    status = _git("status", "--porcelain")
+    if commit is None or status is None:
+        return {"commit": None, "dirty": None}
 
-    untracked_files = [path for path in untracked.split("\0") if path]
-    return {
-        "commit": commit.strip(),
-        "dirty": bool(diff.strip()) or bool(untracked_files),
-        "diff": diff if diff.strip() else None,
-        "untracked": untracked_files,
-    }
+    return {"commit": commit.strip(), "dirty": bool(status.strip())}
 
 
 def _git(*args: str) -> str | None:
