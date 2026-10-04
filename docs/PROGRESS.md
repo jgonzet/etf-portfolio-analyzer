@@ -4,8 +4,8 @@
 
 Terminar #31 (revisión de simplificación de la app); el plan vive en
 `docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
-(valuation solo con P/E), D (sin expense_ratio) y K (se mantiene, sin
-cambios). Siguen, en este orden: E (sacar `ctx["portfolio"]`), F (unificar el
+(valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin
+cambios) y E (sin `ctx["portfolio"]`). Siguen, en este orden: F (unificar el
 helper de nivel de sobre-exposición), L junto con #32 (fixtures sintéticos y
 preview con el tamaño real del prompt de concentración; Ollama lo trunca sin
 avisar, ~10 mil tokens contra un contexto de 4096), mantenimiento menor (N, P,
@@ -13,7 +13,7 @@ Q, R; O espera a #16) y, al final, decidir qué hallazgos "a verificar" del plan
 merecen un issue. G, H y J se dejan como están salvo que molesten. #29 y #30
 quedan para otra sesión, una vez completo #31.
 
-Synced at: 5123f63
+Synced at: 4d56a9b
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -411,4 +411,37 @@ Solo se quitó código: `app/metrics/expense_ratio.py`, `fetch_fund_operations` 
 
 - `uv run pytest` → 149 verdes (eran 158: salieron los de expense_ratio y el del getter de fund operations); `uv run mypy app/` sin errores.
 - Comparación contra el código anterior sobre el portfolio local de ~150 holdings, caché congelado, sin LLM: la respuesta de las métricas es idéntica salvo la clave `expense_ratio`, que ya no está; `metrics_status` y los ETFs excluidos también son idénticos.
+- `scripts/smoke_test.py` completo contra el servidor real: `OK`.
+
+## 2026-10-03 — Se saca el campo `portfolio` de MetricContext (candidato E de #31)
+
+### Purpose
+
+`build_context` guardaba la lista de posiciones subida en `ctx["portfolio"]`, pero ninguna métrica ni el endpoint la leían. Se quitó para dejar el contexto con lo que realmente se usa.
+
+### Input
+
+Sin cambios: `build_context` sigue recibiendo la lista de posiciones y la usa para armar el resto del contexto.
+
+### Output
+
+`MetricContext` ya no tiene `portfolio`. La respuesta de `/analyze` no cambia: el `portfolio` de `asset_class` es el resultado ponderado de esa métrica, otra cosa.
+
+### Logic
+
+Se borró el campo del tipo y la línea en `build_context`; se ajustaron los tests que armaban un contexto con esa clave (seis archivos de tests de métricas) y el assert de `tests/test_metrics_context.py` que lo comprobaba.
+
+### Important assumptions
+
+- Se buscó en `app/`, `tests/` y `scripts/` cualquier lectura de `ctx["portfolio"]`; no hay ninguna.
+
+### Location
+
+- `app/metrics/context.py` y los tests `tests/test_metrics_*.py`.
+- Commit: `4d56a9b`.
+
+### Tests
+
+- `uv run pytest` → 149 verdes (sin cambios de cantidad); `uv run mypy app/ tests/` sin errores.
+- Comparación contra el código anterior sobre el portfolio local de ~150 holdings, caché congelado, sin LLM: salida idéntica byte a byte.
 - `scripts/smoke_test.py` completo contra el servidor real: `OK`.

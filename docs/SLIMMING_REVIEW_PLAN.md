@@ -148,12 +148,15 @@ isolated from each other. Most of the weight is data computed for later use.
   DECISIONS entry). The user said no. Removed together with its fetch, cache
   file, types, tests and README mentions; real output verified identical
   apart from the removed key.
-- **E. `ctx["portfolio"]` is stored but never read** by any metric or by
+- **[DONE] E. `ctx["portfolio"]` is stored but never read** by any metric or by
   `main.py` (grep of `app/` for `ctx["portfolio"]`). Remove the field from
   `MetricContext` and `build_context`. Note: three test files build a context
   with that key (`test_metrics_sector_exposure.py`, `test_metrics_expense_ratio.py`,
   `test_metrics_registry.py`) and `test_metrics_context.py:322` asserts it, so
-  those tests change too. Decision: pending.
+  those tests change too. Decision: DONE 2026-10-03 (commit `4d56a9b`).
+  Re-checked that nothing reads it (the `"portfolio"` key in
+  `asset_class.py` is that metric's own result, not the context); real
+  output identical before and after.
 - **F. Two copies of the small "fair-share level" helper** (only the helper,
   not the metrics: `sector_exposure` measures concentration by sector and
   `concentration` by company, and they stay separate).
@@ -537,9 +540,9 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, I, K, M.
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, I, K, M.
 Order, not a decision:
-1. **E**, then **F**: mechanical and small (E also edits four test files).
+1. **F**: mechanical and small.
 2. **L**, together with #32: both are about previewing the concentration
    prompt at its real size.
 3. Housekeeping: **N** (ask before deleting), **P**, **Q** (verify first),
