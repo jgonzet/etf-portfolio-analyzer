@@ -450,11 +450,18 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   they are the file copy of the label list that DECISIONS 2026-09-29 rejects.
   Whether any issue was ever created from the web form cannot be known
   (GitHub doesn't record it). The files stay in git history (`f594d15`).
-- **R. `.gitignore`: 232 lines, about 100 real rules**, almost all from the
+- **[DONE] R. `.gitignore`: 232 lines, about 100 real rules**, almost all from the
   generic Python template (Django, Celery, Scrapy, Marimo, Streamlit, PyPI...).
   The project's own rules are the last ~10 lines. Trimming gains readability
   only; the template also happens to protect `.env` (line 151). Low priority.
-  Agreed 2026-10-02, not done.
+  Decision: DONE 2026-10-03: 232 lines down to 46, keeping the Python
+  bytecode, build, test and tool-cache rules, the virtualenv and secrets rules
+  (`.env`, `.envrc`, `.pypirc`) and the project's own block. Checked in a
+  temporary repo with 47 probe names: the 33 that must stay ignored still are,
+  the 14 that must stay visible still are, and the repo's own `git status`
+  is unchanged. Dropped on purpose: rules for tools the project does not use
+  (none of them is a dependency), e.g. Django, Celery, Scrapy, Marimo,
+  Streamlit (including `.streamlit/secrets.toml`), tox/nox, Redis dumps.
 
 ### Done in this stage
 - **Smoke test now uploads the richer portfolio** (`data/Portfolio Thunderhound
@@ -564,9 +571,9 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N, P, Q.
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N, P, Q, R.
 Order, not a decision:
-1. Housekeeping: **R**. **O** waits for #16.
+1. **O** waits for #16 (`docs/INSIGHTS.md` prompt drafts and the pb/ps/pcf text).
 2. **G, H, J**: leave as they are unless something hurts (still needs the
    user's confirmation to mark them `[KEPT]`).
 3. Triage of the "things to verify" lists: several findings are not slimming
