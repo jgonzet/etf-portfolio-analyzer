@@ -88,3 +88,16 @@ def test_numpy_scalars_survive_the_json_roundtrip(tmp_path: Path) -> None:
     assert reloaded == [{"holding_percent": 0.075, "etf_price": 701.8}]
     stored = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(stored["VOO"]["value"][0]["holding_percent"], float)
+
+
+def test_age_seconds_measures_since_write_and_is_none_when_never_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=10)
+
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    cache.set("VOO", "tech")
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_250.0)
+
+    assert cache.age_seconds("VOO") == 250.0
+    assert cache.age_seconds("QQQ") is None

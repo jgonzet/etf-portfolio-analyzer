@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 import app.main as main
-from app.types import LLMAnalysis
+from app.types import DataIssue, LLMAnalysis
 
 # These call the endpoint function directly instead of going through an HTTP
 # client: the real response is validated against `AnalyzeResponse`, which
@@ -97,3 +97,55 @@ def test_analyze_logs_nothing_when_building_the_context_fails(
 
     assert excinfo.value.status_code == 502
     assert not isolated_runs_log.exists()
+
+
+def test_analyze_reports_ok_when_there_are_no_issues(fake_pipeline: None, isolated_runs_log: Path) -> None:
+    response: Any = asyncio.run(main.analyze_portfolio(upload()))
+
+    assert response["data_status"] == "ok"
+    assert response["issues"] == []
+
+
+def test_analyze_reports_degraded_and_the_issues_when_there_are_some(
+    monkeypatch: pytest.MonkeyPatch, isolated_runs_log: Path
+) -> None:
+    issues: list[DataIssue] = [
+        {"code": "etf_excluded", "etf": "BAD", "reason": "not_found"},
+        {"code": "stale_cache", "etf": "VOO", "dataset": "holdings", "age_days": 4},
+    ]
+    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [{}], "issues": issues})
+    monkeypatch.setattr(main, "run_all", lambda ctx: ({}, {}))
+    monkeypatch.setattr(main, "run_narrations", lambda enriched: NARRATION)
+
+    response: Any = asyncio.run(main.analyze_portfolio(upload()))
+
+    assert response["data_status"] == "degraded"
+    assert response["issues"] == issues
+
+
+def test_analyze_502_carries_the_issues_when_no_etf_has_holdings(
+    monkeypatch: pytest.MonkeyPatch, isolated_runs_log: Path
+) -> None:
+    issues: list[DataIssue] = [{"code": "etf_excluded", "etf": "VOO", "reason": "fetch_error"}]
+    monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [], "issues": issues})
+
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(main.analyze_portfolio(upload()))
+
+    assert excinfo.value.detail["data_status"] == "degraded"
+    assert excinfo.value.detail["issues"] == issues
+
+
+def test_analyze_502_for_an_unexpected_failure_does_not_expose_the_exception_text(
+    monkeypatch: pytest.MonkeyPatch, isolated_runs_log: Path
+) -> None:
+    def boom(portfolio: object) -> None:
+        raise RuntimeError("secret internal detail")
+
+    monkeypatch.setattr(main, "build_context", boom)
+
+    with pytest.raises(HTTPException) as excinfo:
+        asyncio.run(main.analyze_portfolio(upload()))
+
+    assert "secret internal detail" not in str(excinfo.value.detail)
+    assert "issues" not in excinfo.value.detail

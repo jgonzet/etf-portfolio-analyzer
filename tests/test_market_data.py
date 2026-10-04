@@ -8,7 +8,7 @@ import pytest
 import app.services.market_data as market_data
 from app.services import market_data_provider as provider
 from app.services.cache import JsonFileCache
-from app.types import RawHolding
+from app.types import DataIssue, RawHolding
 
 # --- cache orchestration: get_etf_holdings / get_company_profile -------
 #
@@ -106,6 +106,37 @@ def test_get_etf_holdings_serves_stale_and_warns_when_refetch_fails(
     assert result == HOLDINGS_VOO
     assert "stale" in caplog.text.lower()
     assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_get_etf_holdings_reports_stale_cache_with_its_age_in_days(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    monkeypatch.setattr(provider, "fetch_etf_holdings", lambda ticker: HOLDINGS_VOO)
+    market_data.get_etf_holdings("VOO", [])
+
+    monkeypatch.setattr(
+        "app.services.cache.time.time",
+        lambda: 1_000.0 + 5 * 86400 + 60.0,
+    )
+    monkeypatch.setattr(provider, "fetch_etf_holdings", _raise_value_error)
+    issues: list[DataIssue] = []
+
+    market_data.get_etf_holdings("VOO", issues)
+
+    assert issues == [{"code": "stale_cache", "etf": "VOO", "dataset": "holdings", "age_days": 5}]
+
+
+def test_get_etf_holdings_reports_nothing_on_a_fresh_cache_hit(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_etf_holdings", lambda ticker: HOLDINGS_VOO)
+    market_data.get_etf_holdings("VOO", [])
+    issues: list[DataIssue] = []
+
+    market_data.get_etf_holdings("VOO", issues)
+
+    assert issues == []
 
 
 def test_get_etf_holdings_reraises_when_nothing_cached_and_fetch_fails(
