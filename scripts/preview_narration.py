@@ -2,6 +2,7 @@
 """Manual preview of an insight's narration prompt + Ollama response.
 
 Loads that insight's frozen fixture (tests/fixtures/<insight>_narration.py),
+or, with --capture, a full /analyze response saved by capture_analyze.py,
 builds the prompt via app.narration.<insight>.build_prompt, sends it through
 app.services.llm.generate_narration (same OLLAMA_HOST/OLLAMA_MODEL env vars
 as the real app), and prints both for manual eyeballing. Never goes through
@@ -15,12 +16,19 @@ require restructuring anything else in this file.
 Each run is also appended to the runs log (see app/services/runs_log.py), so
 prompt/answer pairs from different versions of a prompt can be compared later.
 
-Usage: uv run python scripts/preview_narration.py <insight> [--label "note"]
+The fixtures are small hand-picked inputs that exercise each branch of a
+prompt; a capture is the size /analyze really sends (the concentration prompt
+is ~10k tokens there, against ~900 from its fixture). The prompt length is
+printed so the two can be told apart.
+
+Usage: uv run python scripts/preview_narration.py <insight> [--label "note"] [--capture path.json]
   e.g. uv run python scripts/preview_narration.py sector_exposure --label "prompt v2"
+       uv run python scripts/preview_narration.py concentration --capture "data/captures/<name>.json"
 """
 
 import argparse
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -32,6 +40,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Preview one insight's narration prompt + Ollama response.")
     parser.add_argument("insight")
     parser.add_argument("--label", default=None, help="free-text note stored with the run in the runs log")
+    parser.add_argument(
+        "--capture",
+        type=Path,
+        default=None,
+        help="build the prompt from this full /analyze response (JSON) instead of the fixture",
+    )
     args = parser.parse_args()
 
     insight = args.insight
@@ -42,17 +56,28 @@ def main() -> int:
         print(f"No narration module for {insight!r} at app/narration/{insight}.py", file=sys.stderr)
         return 1
 
-    try:
-        fixture_module = importlib.import_module(f"tests.fixtures.{insight}_narration")
-    except ModuleNotFoundError:
-        print(f"No fixture for {insight!r} at tests/fixtures/{insight}_narration.py", file=sys.stderr)
-        return 1
+    if args.capture is not None:
+        if not args.capture.exists():
+            print(f"Capture not found: {args.capture}", file=sys.stderr)
+            return 1
+        # The response carries every metric's output next to the narration, so
+        # it can stand in as `enriched` (the narrators read only their own keys).
+        enriched = json.loads(args.capture.read_text(encoding="utf-8"))
+        source = str(args.capture)
+    else:
+        try:
+            fixture_module = importlib.import_module(f"tests.fixtures.{insight}_narration")
+        except ModuleNotFoundError:
+            print(f"No fixture for {insight!r} at tests/fixtures/{insight}_narration.py", file=sys.stderr)
+            return 1
+        enriched = fixture_module.ENRICHED
+        source = f"tests/fixtures/{insight}_narration.py"
 
     from app.services.llm import generate_narration
     from app.services.runs_log import log_run
 
-    prompt = narration_module.build_prompt(fixture_module.ENRICHED)
-    print("--- PROMPT ---")
+    prompt = narration_module.build_prompt(enriched)
+    print(f"--- PROMPT ({len(prompt)} characters, from {source}) ---")
     print(prompt)
 
     result = generate_narration(prompt)
@@ -60,7 +85,7 @@ def main() -> int:
     print(f"available: {result['available']}")
     print(result["summary"])
 
-    log_run({insight: result}, "preview", f"tests/fixtures/{insight}_narration.py", args.label)
+    log_run({insight: result}, "preview", source, args.label)
     return 0
 
 
