@@ -24,7 +24,6 @@ HOLDINGS_VOO: list[RawHolding] = [
 _OTHER_CACHE_FILES = {
     "_asset_classes_cache": "asset_classes.json",
     "_equity_holdings_cache": "equity_holdings.json",
-    "_fund_operations_cache": "fund_operations.json",
 }
 
 
@@ -189,7 +188,6 @@ _SHARED_GETTERS = [
     ("get_etf_holdings", "fetch_etf_holdings", "etf_holdings.json", [{"Symbol": "NVDA"}]),
     ("get_asset_classes", "fetch_asset_classes", "asset_classes.json", {"stockPosition": 0.9}),
     ("get_equity_holdings", "fetch_equity_holdings", "equity_holdings.json", {"pe": 25.0}),
-    ("get_fund_operations", "fetch_fund_operations", "fund_operations.json", {"expense_ratio": 0.03}),
 ]
 _SHARED_IDS = [g[0] for g in _SHARED_GETTERS]
 

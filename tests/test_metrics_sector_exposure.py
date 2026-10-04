@@ -32,7 +32,6 @@ def make_context(weighted: list[ExposureBySymbol]) -> MetricContext:
         "excluded": [],
         "asset_classes": {},
         "equity_holdings": {},
-        "fund_operations": {},
     }
 
 

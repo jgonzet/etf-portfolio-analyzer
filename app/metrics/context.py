@@ -12,14 +12,12 @@ from app.services.market_data import (
     get_company_profile,
     get_equity_holdings,
     get_etf_holdings,
-    get_fund_operations,
 )
 from app.types import (
     AssetClassRaw,
     EquityHoldingsRaw,
     ExcludedETF,
     ExposureBySymbol,
-    FundOperationsRaw,
     Holding,
     Position,
 )
@@ -36,7 +34,6 @@ class MetricContext(TypedDict):
     excluded: list[ExcludedETF]
     asset_classes: dict[str, AssetClassRaw]
     equity_holdings: dict[str, EquityHoldingsRaw]
-    fund_operations: dict[str, FundOperationsRaw]
 
 
 def build_context(portfolio: list[Position]) -> MetricContext:
@@ -54,7 +51,6 @@ def build_context(portfolio: list[Position]) -> MetricContext:
         "excluded": excluded,
         "asset_classes": _fetch_by_etf(etfs, get_asset_classes),
         "equity_holdings": _fetch_by_etf(etfs, get_equity_holdings),
-        "fund_operations": _fetch_by_etf(etfs, get_fund_operations),
     }
 
 
@@ -75,8 +71,7 @@ def _etf_usd_exposure(portfolio: list[Position], holdings: list[Holding]) -> dic
     Deliberately not a sum over `ExposureBySymbol`/`exposure_by_etf`: that only
     covers yfinance's top-10 holdings per ETF, which systematically
     underestimates the real position size and would silently skew every
-    metric that weights by this number (asset_class, valuation,
-    expense_ratio).
+    metric that weights by this number (asset_class, valuation).
     """
     quantity_by_etf: dict[str, float] = {}
     for position in portfolio:

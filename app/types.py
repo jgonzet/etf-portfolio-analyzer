@@ -328,27 +328,6 @@ class ValuationResult(TypedDict):
     pe_extremes: PEExtremes
 
 
-# --- expense ratio (supporting data, not narrated) --------------------------
-
-
-class FundOperationsRaw(TypedDict):
-    """Normalized project shape returned by `fetch_fund_operations` (percent, 0-100)."""
-
-    expense_ratio_pct: float
-
-
-class ExpenseRatioByETF(TypedDict):
-    etf: str
-    expense_ratio_pct: float
-    usd_exposure: float
-    annual_cost_usd: float
-
-
-class ExpenseRatioResult(TypedDict):
-    by_etf: list[ExpenseRatioByETF]
-    portfolio_weighted_avg_pct: float
-
-
 class MetricStatus(TypedDict):
     available: bool
     reason: NotRequired[str]
@@ -363,7 +342,6 @@ class AnalyzeResponse(TypedDict):
     top_holdings_chart: NotRequired[TopHoldingsChart]
     asset_class: NotRequired[AssetClassResult]
     valuation: NotRequired[ValuationResult]
-    expense_ratio: NotRequired[ExpenseRatioResult]
     excluded_etfs: list[ExcludedETF]
     metrics_status: dict[str, MetricStatus]
     narration: dict[str, LLMAnalysis]

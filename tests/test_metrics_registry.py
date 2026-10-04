@@ -15,7 +15,6 @@ def make_context() -> MetricContext:
         "excluded": [],
         "asset_classes": {},
         "equity_holdings": {},
-        "fund_operations": {},
     }
 
 

@@ -9,7 +9,6 @@ from app.types import (
     AssetClassRaw,
     CompanyProfile,
     EquityHoldingsRaw,
-    FundOperationsRaw,
     RawHolding,
 )
 
@@ -25,7 +24,6 @@ _holdings_cache: CacheBackend = JsonFileCache(CACHE_DIR / "etf_holdings.json", C
 _company_profile_cache: CacheBackend = JsonFileCache(CACHE_DIR / "company_profiles.json", CACHE_TTL_SECONDS)
 _asset_classes_cache: CacheBackend = JsonFileCache(CACHE_DIR / "asset_classes.json", CACHE_TTL_SECONDS)
 _equity_holdings_cache: CacheBackend = JsonFileCache(CACHE_DIR / "equity_holdings.json", CACHE_TTL_SECONDS)
-_fund_operations_cache: CacheBackend = JsonFileCache(CACHE_DIR / "fund_operations.json", CACHE_TTL_SECONDS)
 
 
 def get_company_profile(symbol: str) -> CompanyProfile:
@@ -98,11 +96,4 @@ def get_equity_holdings(ticker: str) -> EquityHoldingsRaw:
     """Return an ETF's equity valuation metrics, cached on disk with a TTL."""
     return _cached_fetch(
         _equity_holdings_cache, ticker, provider.fetch_equity_holdings, "equity holdings"
-    )
-
-
-def get_fund_operations(ticker: str) -> FundOperationsRaw:
-    """Return an ETF's fund operations (expense ratio), cached on disk with a TTL."""
-    return _cached_fetch(
-        _fund_operations_cache, ticker, provider.fetch_fund_operations, "fund operations"
     )

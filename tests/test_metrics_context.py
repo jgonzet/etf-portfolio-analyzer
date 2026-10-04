@@ -296,7 +296,6 @@ def mock_holdings_pipeline(monkeypatch: pytest.MonkeyPatch) -> tuple[list[Holdin
     # per-ETF datasets these tests don't care about.
     monkeypatch.setattr(context, "get_asset_classes", _raise_value_error)
     monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
-    monkeypatch.setattr(context, "get_fund_operations", _raise_value_error)
 
     return holdings, excluded
 
@@ -338,13 +337,11 @@ def test_build_context_populates_per_etf_market_data(monkeypatch: pytest.MonkeyP
     }
     monkeypatch.setattr(context, "get_asset_classes", lambda etf: voo_asset_class)
     monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
-    monkeypatch.setattr(context, "get_fund_operations", _raise_value_error)
 
     ctx = build_context([{"ticker": "VOO", "quantity": 10}])
 
     assert ctx["asset_classes"] == {"VOO": voo_asset_class}
     assert ctx["equity_holdings"] == {}
-    assert ctx["fund_operations"] == {}
 
 
 def test_build_context_omits_etf_from_asset_classes_when_its_fetch_fails_but_keeps_others(
@@ -371,7 +368,6 @@ def test_build_context_omits_etf_from_asset_classes_when_its_fetch_fails_but_kee
 
     monkeypatch.setattr(context, "get_asset_classes", fake_get_asset_classes)
     monkeypatch.setattr(context, "get_equity_holdings", _raise_value_error)
-    monkeypatch.setattr(context, "get_fund_operations", _raise_value_error)
 
     portfolio: list[Position] = [{"ticker": "VOO", "quantity": 10}, {"ticker": "QQQ", "quantity": 20}]
     ctx = build_context(portfolio)

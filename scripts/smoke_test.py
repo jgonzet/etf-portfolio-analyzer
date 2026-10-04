@@ -41,12 +41,11 @@ EXPECTED_RESPONSE_KEYS = {
     "top_holdings_chart",
     "asset_class",
     "valuation",
-    "expense_ratio",
     "excluded_etfs",
     "metrics_status",
     "narration",
 }
-EXPECTED_METRICS = {"sectors", "overlap", "concentration", "asset_class", "valuation", "expense_ratio"}
+EXPECTED_METRICS = {"sectors", "overlap", "concentration", "asset_class", "valuation"}
 
 
 class SmokeTestFailure(Exception):

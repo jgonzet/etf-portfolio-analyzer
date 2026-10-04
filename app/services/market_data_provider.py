@@ -13,7 +13,7 @@ from typing import cast
 import yfinance as yf
 from yfinance.exceptions import YFDataException
 
-from app.types import AssetClassRaw, CompanyProfile, EquityHoldingsRaw, FundOperationsRaw, RawHolding
+from app.types import AssetClassRaw, CompanyProfile, EquityHoldingsRaw, RawHolding
 
 SECTOR_LOOKUP_DELAY_SECONDS = 0.2
 
@@ -128,20 +128,3 @@ def fetch_equity_holdings(ticker: str) -> EquityHoldingsRaw:
 
     column = df[ticker]
     return {"pe": 1 / float(column["Price/Earnings"])}
-
-
-def fetch_fund_operations(ticker: str) -> FundOperationsRaw:
-    """Fetch an ETF's expense ratio from yfinance, as percent (0-100).
-
-    `funds_data.fund_operations` returns a DataFrame with the ticker as the
-    column and `Annual Report Expense Ratio` (a fraction, 0-1) as one of the
-    index rows.
-    """
-    etf = yf.Ticker(ticker)
-    try:
-        df = etf.funds_data.fund_operations
-    except Exception as e:
-        raise _classify_fund_data_error(ticker, e, "fund operations") from e
-
-    expense_ratio = float(df[ticker]["Annual Report Expense Ratio"])
-    return {"expense_ratio_pct": expense_ratio * 100}

@@ -26,7 +26,6 @@ def make_context(
         "excluded": [],
         "asset_classes": asset_classes,
         "equity_holdings": {},
-        "fund_operations": {},
     }
 
 
