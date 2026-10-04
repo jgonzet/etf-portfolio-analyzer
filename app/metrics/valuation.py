@@ -8,7 +8,7 @@ from statistics import median
 from typing import cast
 
 from app.metrics.context import MetricContext
-from app.metrics.registry import register_metric
+from app.metrics.registry import MetricUnavailableError, register_metric
 from app.types import (
     ExposureBySymbol,
     PECompanyEntry,
@@ -80,7 +80,7 @@ def compute(ctx: MetricContext) -> dict:
         etf_rows.append((round(usd_exposure, 2), round(raw["pe"], 2)))
 
     if not etf_rows:
-        raise ValueError("Could not fetch valuation for any ETF in the portfolio")
+        raise MetricUnavailableError("Could not fetch valuation for any ETF in the portfolio")
 
     total_usd = sum(usd for usd, _ in etf_rows)
     weighted_pe = round(sum(usd * pe for usd, pe in etf_rows) / total_usd, 2) if total_usd else 0.0

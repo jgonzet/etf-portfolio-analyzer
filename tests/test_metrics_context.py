@@ -9,6 +9,7 @@ from app.metrics.context import (
     _build_holdings,
     _etf_usd_exposure,
     _fetch_by_etf,
+    _unique_issues,
     _weight_by_exposure,
     build_context,
 )
@@ -114,7 +115,7 @@ def _fake_get_etf_holdings(ticker: str, issues: list[DataIssue]) -> list[RawHold
 PE_BY_SYMBOL = {"NVDA": 45.2, "MSFT": 30.1, "AAPL": None}
 
 
-def _fake_get_company_profile(symbol: str) -> dict:
+def _fake_get_company_profile(symbol: str, etf: str, issues: list[DataIssue]) -> dict:
     return {"sector": SECTOR_BY_SYMBOL[symbol], "pe": PE_BY_SYMBOL[symbol]}
 
 
@@ -163,6 +164,18 @@ def test_build_holdings_skips_etf_that_raises(mock_context_fetch: None) -> None:
     assert {h["etf"] for h in holdings} == {"VOO"}
     assert len(holdings) == 2
     assert issues == [{"code": "etf_excluded", "etf": "BAD", "reason": "fetch_error"}]
+
+
+def test_build_holdings_excludes_an_etf_that_returns_no_holdings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(context, "get_etf_holdings", lambda ticker, issues: [])
+    issues: list[DataIssue] = []
+
+    holdings = _build_holdings([{"ticker": "VOO", "quantity": 1}], issues)
+
+    assert holdings == []
+    assert issues == [{"code": "etf_excluded", "etf": "VOO", "reason": "no_holdings"}]
 
 
 @pytest.fixture
@@ -387,3 +400,53 @@ def test_build_context_omits_etf_from_asset_classes_when_its_fetch_fails_but_kee
     ctx = build_context(portfolio)
 
     assert ctx["asset_classes"] == {"VOO": voo_asset_class}
+
+
+# --- _unique_issues / repeated tickers -------------------------------
+
+
+def test_unique_issues_keeps_the_first_per_code_etf_and_dataset() -> None:
+    issues: list[DataIssue] = [
+        {"code": "stale_cache", "etf": "VOO", "dataset": "holdings", "age_days": 4},
+        {"code": "stale_cache", "etf": "VOO", "dataset": "holdings", "age_days": 5},
+        {"code": "stale_cache", "etf": "VOO", "dataset": "asset_classes", "age_days": 4},
+        {"code": "etf_excluded", "etf": "VOO", "reason": "not_found"},
+        {"code": "etf_excluded", "etf": "VOO", "reason": "fetch_error"},
+    ]
+
+    assert _unique_issues(issues) == [issues[0], issues[2], issues[3]]
+
+
+def test_build_context_reports_a_repeated_failing_ticker_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    def not_found(ticker: str, issues: list[DataIssue]) -> list[RawHolding]:
+        raise provider.ETFNotFoundError("Ticker not found")
+
+    monkeypatch.setattr(context, "get_etf_holdings", not_found)
+    portfolio: list[Position] = [{"ticker": "VOO", "quantity": 1}, {"ticker": "VOO", "quantity": 2}]
+
+    ctx = build_context(portfolio)
+
+    assert ctx["issues"] == [{"code": "etf_excluded", "etf": "VOO", "reason": "not_found"}]
+
+
+def test_build_holdings_reports_stale_company_profiles_once_per_etf(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # VOO's two holdings have expired profiles in the cache and the refetch fails
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    for symbol in ("NVDA", "MSFT"):
+        market_data._company_profile_cache.set(symbol, {"sector": "Technology", "pe": 30.0})
+    monkeypatch.setattr(
+        "app.services.cache.time.time",
+        lambda: 1_000.0 + market_data.CACHE_TTL_SECONDS + 1.0,
+    )
+    monkeypatch.setattr(context, "get_etf_holdings", _fake_get_etf_holdings)
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
+    issues: list[DataIssue] = []
+
+    holdings = _build_holdings([{"ticker": "VOO", "quantity": 1}], issues)
+
+    assert {h["sector"] for h in holdings} == {"Technology"}
+    assert _unique_issues(issues) == [
+        {"code": "stale_cache", "etf": "VOO", "dataset": "company_profiles", "age_days": 3}
+    ]

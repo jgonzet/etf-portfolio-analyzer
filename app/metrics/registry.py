@@ -16,6 +16,14 @@ logger = logging.getLogger(__name__)
 
 MetricFn = Callable[[MetricContext], dict]
 
+
+class MetricUnavailableError(ValueError):
+    """A metric can't be computed from the data it got; the message is meant to be shown.
+
+    `run_all` puts it in `metrics_status[...].reason`. Any other exception
+    shows a generic reason instead, with the details only in the log.
+    """
+
 _REGISTRY: dict[str, MetricFn] = {}
 
 
@@ -48,9 +56,13 @@ def run_all(ctx: MetricContext) -> tuple[dict, dict[str, MetricStatus]]:
     for name, compute in _REGISTRY.items():
         try:
             fragment = compute(ctx)
-        except Exception as e:
+        except MetricUnavailableError as e:
             logger.warning("Metric %r failed: %s", name, e)
             status[name] = {"available": False, "reason": str(e)}
+            continue
+        except Exception:
+            logger.exception("Metric %r failed unexpectedly", name)
+            status[name] = {"available": False, "reason": "Unexpected error computing this metric."}
             continue
 
         enriched.update(fragment)

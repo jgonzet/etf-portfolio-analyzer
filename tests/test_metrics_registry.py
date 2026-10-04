@@ -2,7 +2,7 @@ import pytest
 
 import app.metrics.registry as registry
 from app.metrics.context import MetricContext
-from app.metrics.registry import register_metric, run_all
+from app.metrics.registry import MetricUnavailableError, register_metric, run_all
 
 
 def make_context() -> MetricContext:
@@ -41,7 +41,7 @@ def test_run_all_merges_fragments_from_multiple_successful_metrics(empty_registr
 
 def test_run_all_isolates_a_failing_metric_without_affecting_the_others(empty_registry: None) -> None:
     def failing(ctx: MetricContext) -> dict:
-        raise ValueError("boom")
+        raise MetricUnavailableError("boom")
 
     register_metric("bad")(failing)
     register_metric("good")(lambda ctx: {"good": 1})
@@ -53,3 +53,16 @@ def test_run_all_isolates_a_failing_metric_without_affecting_the_others(empty_re
         "bad": {"available": False, "reason": "boom"},
         "good": {"available": True},
     }
+
+
+@pytest.mark.parametrize("exc", [TypeError("secret internal detail"), ValueError("secret internal detail")])
+def test_run_all_hides_the_text_of_an_unexpected_exception(empty_registry: None, exc: Exception) -> None:
+    def unexpected(ctx: MetricContext) -> dict:
+        raise exc
+
+    register_metric("bad")(unexpected)
+
+    _, status = run_all(make_context())
+
+    assert status["bad"]["available"] is False
+    assert "secret internal detail" not in status["bad"]["reason"]

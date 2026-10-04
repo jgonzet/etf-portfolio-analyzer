@@ -6,11 +6,14 @@ DB without touching the market-data layer.
 """
 
 import json
+import logging
 import os
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Protocol, TypedDict
+
+logger = logging.getLogger(__name__)
 
 
 class CacheBackend(Protocol):
@@ -45,7 +48,8 @@ class JsonFileCache:
 
     Loaded into memory once on construction; every `set` rewrites the whole file
     atomically. `ttl_seconds <= 0` disables expiry (entries never go stale).
-    A missing or corrupt file is treated as an empty cache.
+    A missing file is an empty cache; a corrupt one is too, with a warning, and
+    the next write replaces it.
     """
 
     def __init__(self, path: Path, ttl_seconds: float) -> None:
@@ -57,9 +61,13 @@ class JsonFileCache:
         try:
             with self._path.open(encoding="utf-8") as fh:
                 data = json.load(fh)
+        except FileNotFoundError:
+            return {}
         except (OSError, json.JSONDecodeError):
+            logger.warning("Cache file %s is unreadable; starting empty", self._path, exc_info=True)
             return {}
         if not isinstance(data, dict):
+            logger.warning("Cache file %s does not hold an object; starting empty", self._path)
             return {}
         return data
 

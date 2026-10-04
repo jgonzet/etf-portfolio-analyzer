@@ -183,8 +183,8 @@ def test_get_company_profile_cache_hit_does_not_refetch(
 
     monkeypatch.setattr(provider, "fetch_company_profile", fake_fetch)
 
-    assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
-    assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Technology", "pe": 45.2}
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Technology", "pe": 45.2}
     assert calls == ["NVDA"]
 
 
@@ -193,7 +193,7 @@ def test_get_company_profile_returns_unknown_and_none_pe_when_fetch_fails_and_no
 ) -> None:
     monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
 
-    assert market_data.get_company_profile("NVDA") == {"sector": "Unknown", "pe": None}
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Unknown", "pe": None}
 
 
 def test_get_company_profile_serves_stale_when_fetch_fails(
@@ -201,7 +201,7 @@ def test_get_company_profile_serves_stale_when_fetch_fails(
 ) -> None:
     monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
     monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": 45.2})
-    market_data.get_company_profile("NVDA")
+    market_data.get_company_profile("NVDA", "VOO", [])
 
     monkeypatch.setattr(
         "app.services.cache.time.time",
@@ -209,7 +209,36 @@ def test_get_company_profile_serves_stale_when_fetch_fails(
     )
     monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
 
-    assert market_data.get_company_profile("NVDA") == {"sector": "Technology", "pe": 45.2}
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Technology", "pe": 45.2}
+
+def test_get_company_profile_reports_stale_cache_for_the_etf_whose_holding_it_is(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.cache.time.time", lambda: 1_000.0)
+    monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": 45.2})
+    market_data.get_company_profile("NVDA", "VOO", [])
+
+    monkeypatch.setattr(
+        "app.services.cache.time.time",
+        lambda: 1_000.0 + market_data.CACHE_TTL_SECONDS + 1.0,
+    )
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
+    issues: list[DataIssue] = []
+
+    market_data.get_company_profile("NVDA", "VOO", issues)
+
+    assert issues == [{"code": "stale_cache", "etf": "VOO", "dataset": "company_profiles", "age_days": 3}]
+
+
+def test_get_company_profile_reports_nothing_when_it_falls_back_to_unknown(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(provider, "fetch_company_profile", _raise_value_error)
+    issues: list[DataIssue] = []
+
+    market_data.get_company_profile("NVDA", "VOO", issues)
+
+    assert issues == []  # tracked in #30
 
 
 # --- the four getters that share _cached_fetch ---------------------------

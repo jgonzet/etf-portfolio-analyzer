@@ -101,3 +101,25 @@ def test_age_seconds_measures_since_write_and_is_none_when_never_cached(
 
     assert cache.age_seconds("VOO") == 250.0
     assert cache.age_seconds("QQQ") is None
+
+
+def test_a_corrupt_cache_file_starts_empty_with_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "c.json"
+    path.write_text("{not json", encoding="utf-8")
+
+    with caplog.at_level("WARNING", logger="app.services.cache"):
+        cache = JsonFileCache(path, ttl_seconds=60)
+
+    assert cache.get("VOO") is None
+    assert "unreadable" in caplog.text
+
+
+def test_a_missing_cache_file_starts_empty_without_a_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("WARNING", logger="app.services.cache"):
+        JsonFileCache(tmp_path / "missing.json", ttl_seconds=60)
+
+    assert caplog.text == ""

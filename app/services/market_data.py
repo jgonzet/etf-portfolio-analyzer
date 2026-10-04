@@ -28,10 +28,35 @@ _asset_classes_cache: CacheBackend = JsonFileCache(CACHE_DIR / "asset_classes.js
 _equity_holdings_cache: CacheBackend = JsonFileCache(CACHE_DIR / "equity_holdings.json", CACHE_TTL_SECONDS)
 
 
-def get_company_profile(symbol: str) -> CompanyProfile:
+def _stale_copy(
+    cache: CacheBackend, key: str, dataset: ETFDataset, etf: str, issues: list[DataIssue]
+) -> object | None:
+    """Return the expired copy of `key`, or None if never cached.
+
+    When there is one, logs a warning and appends a `stale_cache` issue for
+    `etf` to `issues`: the caller is about to serve old data.
+    """
+    stale = cache.get_stale(key)
+    if stale is None:
+        return None
+    logger.warning("Serving stale cached %s for %s (refetch failed)", dataset, key)
+    age = cache.age_seconds(key) or 0.0
+    issues.append(
+        {
+            "code": "stale_cache",
+            "etf": etf,
+            "dataset": dataset,
+            "age_days": int(age // 86400),
+        }
+    )
+    return stale
+
+
+def get_company_profile(symbol: str, etf: str, issues: list[DataIssue]) -> CompanyProfile:
     """Return a symbol's sector and trailing P/E, cached on disk together
-    (same underlying yfinance call). Falls back to `{"sector": "Unknown",
-    "pe": None}` on failure with nothing cached, stale or otherwise.
+    (same underlying yfinance call), for a holding of `etf`. Falls back to
+    `{"sector": "Unknown", "pe": None}` on failure with nothing cached, stale
+    or otherwise, without reporting it (#30).
     """
     if CACHE_ENABLED:
         cached = _company_profile_cache.get(symbol)
@@ -42,7 +67,7 @@ def get_company_profile(symbol: str) -> CompanyProfile:
         profile = provider.fetch_company_profile(symbol)
     except Exception:
         if CACHE_ENABLED:
-            stale = _company_profile_cache.get_stale(symbol)
+            stale = _stale_copy(_company_profile_cache, symbol, "company_profiles", etf, issues)
             if stale is not None:
                 return cast(CompanyProfile, stale)
         return {"sector": "Unknown", "pe": None}
@@ -57,13 +82,14 @@ def _cached_fetch(
     key: str,
     fetch: Callable[[str], T],
     dataset: ETFDataset,
+    etf: str,
     issues: list[DataIssue],
 ) -> T:
     """Return `key` from `cache`, fetching and storing it on a miss.
 
     On a failed refetch of an expired entry, serves the stale copy, logs a
-    warning and appends a `stale_cache` issue to `issues` instead of failing.
-    Re-raises if nothing is cached at all.
+    warning and appends a `stale_cache` issue for `etf` to `issues` instead of
+    failing. Re-raises if nothing is cached at all.
     """
     if CACHE_ENABLED:
         cached = cache.get(key)
@@ -74,20 +100,8 @@ def _cached_fetch(
         value = fetch(key)
     except Exception:
         if CACHE_ENABLED:
-            stale = cache.get_stale(key)
+            stale = _stale_copy(cache, key, dataset, etf, issues)
             if stale is not None:
-                logger.warning(
-                    "Serving stale cached %s for %s (refetch failed)", dataset, key
-                )
-                age = cache.age_seconds(key) or 0.0
-                issues.append(
-                    {
-                        "code": "stale_cache",
-                        "etf": key,
-                        "dataset": dataset,
-                        "age_days": int(age // 86400),
-                    }
-                )
                 return cast(T, stale)
         raise
 
@@ -99,14 +113,14 @@ def _cached_fetch(
 def get_etf_holdings(ticker: str, issues: list[DataIssue]) -> list[RawHolding]:
     """Return an ETF's holdings, cached on disk with a TTL."""
     return _cached_fetch(
-        _holdings_cache, ticker, provider.fetch_etf_holdings, "holdings", issues
+        _holdings_cache, ticker, provider.fetch_etf_holdings, "holdings", ticker, issues
     )
 
 
 def get_asset_classes(ticker: str, issues: list[DataIssue]) -> AssetClassRaw:
     """Return an ETF's asset class breakdown, cached on disk with a TTL."""
     return _cached_fetch(
-        _asset_classes_cache, ticker, provider.fetch_asset_classes, "asset_classes", issues
+        _asset_classes_cache, ticker, provider.fetch_asset_classes, "asset_classes", ticker, issues
     )
 
 
@@ -117,5 +131,6 @@ def get_equity_holdings(ticker: str, issues: list[DataIssue]) -> EquityHoldingsR
         ticker,
         provider.fetch_equity_holdings,
         "equity_holdings",
+        ticker,
         issues,
     )

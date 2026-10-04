@@ -54,12 +54,18 @@ def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
     """
 
     etf = yf.Ticker(ticker)
-    price = etf.info.get("regularMarketPrice") or etf.info.get("previousClose")
 
     try:
+        info = etf.info
+        price = info.get("regularMarketPrice") or info.get("previousClose")
         df = etf.funds_data.top_holdings
     except Exception as e:
         raise _classify_fund_data_error(ticker, e, "holdings") from e
+
+    # Checked after `funds_data`: for a nonexistent ticker `.info` comes back
+    # near-empty (no price), and the 404 from `funds_data` must win as not_found.
+    if price is None:
+        raise ETFFetchError(f"No price available for {ticker}")
 
     df = df.reset_index()
     df = df.rename(columns={"Holding Percent": "holding_percent"})

@@ -45,16 +45,35 @@ def build_context(portfolio: list[Position]) -> MetricContext:
     weighted = _weight_by_exposure(holdings)
     etf_usd_exposure = _etf_usd_exposure(portfolio, holdings)
     etfs = etf_usd_exposure.keys()
+    # fetched before the dict is built: they append to `issues` too
+    asset_classes = _fetch_by_etf(etfs, get_asset_classes, "asset_classes", issues)
+    equity_holdings = _fetch_by_etf(etfs, get_equity_holdings, "equity_holdings", issues)
 
     return {
         "holdings": holdings,
         "weighted": weighted,
         "etf_usd_exposure": etf_usd_exposure,
         "total_usd_exposure": sum(etf_usd_exposure.values()),
-        "issues": issues,
-        "asset_classes": _fetch_by_etf(etfs, get_asset_classes, "asset_classes", issues),
-        "equity_holdings": _fetch_by_etf(etfs, get_equity_holdings, "equity_holdings", issues),
+        "issues": _unique_issues(issues),
+        "asset_classes": asset_classes,
+        "equity_holdings": equity_holdings,
     }
+
+
+def _unique_issues(issues: list[DataIssue]) -> list[DataIssue]:
+    """Keeps the first issue per (code, ETF, dataset).
+
+    A ticker repeated in the portfolio is fetched once per position, so the
+    same failure would otherwise be reported once per repetition.
+    """
+    seen: set[tuple[str, str, object]] = set()
+    unique: list[DataIssue] = []
+    for issue in issues:
+        key = (issue["code"], issue["etf"], issue.get("dataset"))
+        if key not in seen:
+            seen.add(key)
+            unique.append(issue)
+    return unique
 
 
 def _fetch_by_etf(
@@ -105,8 +124,9 @@ def _build_holdings(portfolio: list[Position], issues: list[DataIssue]) -> list[
     """Builds a list[Holding] from a portfolio. Does not yet merge ETFs that repeat.
 
     An ETF whose data couldn't be fetched is left out and reported in `issues`
-    as `etf_excluded`, distinguishing an invalid/delisted ticker (`not_found`)
-    from a transient failure (`fetch_error`). The exception goes to the log.
+    as `etf_excluded`, distinguishing an invalid/delisted ticker (`not_found`),
+    a transient failure (`fetch_error`) and an empty answer (`no_holdings`).
+    The exception goes to the log.
 
     Example holding:
         {"Symbol": "NVDA", "Name": "NVIDIA Corp",
@@ -122,10 +142,14 @@ def _build_holdings(portfolio: list[Position], issues: list[DataIssue]) -> list[
 
         try:
             raw_holdings = get_etf_holdings(ticker, issues)
+            if not raw_holdings:
+                logger.warning("Excluding %s (no holdings returned)", ticker)
+                issues.append({"code": "etf_excluded", "etf": ticker, "reason": "no_holdings"})
+                continue
 
             for raw_holding in raw_holdings:
                 symbol = raw_holding.get("Symbol")
-                profile = get_company_profile(symbol)
+                profile = get_company_profile(symbol, ticker, issues)
 
                 holding: Holding = {
                     **raw_holding,
@@ -137,7 +161,7 @@ def _build_holdings(portfolio: list[Position], issues: list[DataIssue]) -> list[
 
                 all_holdings.append(holding)
         except provider.ETFNotFoundError:
-            logger.warning("Excluding %s (not found)", ticker, exc_info=True)
+            logger.warning("Excluding %s (not found)", ticker)
             issues.append({"code": "etf_excluded", "etf": ticker, "reason": "not_found"})
         except Exception:
             logger.warning("Excluding %s (fetch failed)", ticker, exc_info=True)

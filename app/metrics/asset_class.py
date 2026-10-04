@@ -5,7 +5,7 @@ aggregated at portfolio level, weighted by real USD exposure per ETF.
 from typing import Literal, cast
 
 from app.metrics.context import MetricContext
-from app.metrics.registry import register_metric
+from app.metrics.registry import MetricUnavailableError, register_metric
 from app.types import AssetClassByETF, AssetClassCategoryBreakdown, AssetClassCategoryEntry
 
 CATEGORY_TOP_N = 5
@@ -39,7 +39,7 @@ def compute(ctx: MetricContext) -> dict:
         )
 
     if not by_etf:
-        raise ValueError("Could not fetch asset classes for any ETF in the portfolio")
+        raise MetricUnavailableError("Could not fetch asset classes for any ETF in the portfolio")
 
     total_usd = sum(e["usd_exposure"] for e in by_etf)
 

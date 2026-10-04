@@ -141,9 +141,12 @@ succeeded with fresh data. `degraded`: the response was produced, but at least
 one `DataIssue` applies. A request where nothing could be fetched at all is
 not a third value: it is the 502, whose body carries the same `issues`."""
 
-ETFDataset = Literal["holdings", "asset_classes", "equity_holdings"]
-"""The per-ETF datasets fetched from the market data provider. Company-level
-lookups (sector/P/E per holding) are not covered here; see #30."""
+ETFDataset = Literal["holdings", "asset_classes", "equity_holdings", "company_profiles"]
+"""The datasets fetched from the market data provider for an ETF. The first
+three are the ETF's own; `company_profiles` is the sector/P/E lookup of each of
+its holdings, so an issue about it names the ETF whose holdings used it. Only
+`stale_cache` reports `company_profiles`: a lookup that fails with nothing
+cached falls back to sector "Unknown" without an issue (#30)."""
 
 
 class ETFExcludedIssue(TypedDict):
@@ -151,9 +154,10 @@ class ETFExcludedIssue(TypedDict):
 
     code: Literal["etf_excluded"]
     etf: str
-    reason: Literal["not_found", "fetch_error"]
+    reason: Literal["not_found", "fetch_error", "no_holdings"]
     """`not_found`: the ticker is invalid or delisted — the user should fix or
-    replace it. `fetch_error`: a transient failure — retrying may work."""
+    replace it. `fetch_error`: a transient failure — retrying may work.
+    `no_holdings`: the fetch succeeded but the provider returned no holdings."""
 
 
 class DatasetOmittedIssue(TypedDict):
@@ -178,7 +182,9 @@ class StaleCacheIssue(TypedDict):
 
 DataIssue = ETFExcludedIssue | DatasetOmittedIssue | StaleCacheIssue
 """One thing that degraded the data, discriminated by `code`. Every issue names
-the `etf` that caused it so the user can correct or replace it. No field holds
+the `etf` that caused it so the user can correct or replace it. A response has
+at most one issue per `code`, `etf` and `dataset`, even when the portfolio
+repeats a ticker. No field holds
 raw exception text (it goes to the app log, as the narration path already does,
 see DECISIONS 2026-10-01). Several issues can apply to the same response, and
 the same ETF can appear in more than one. A new failing external call adds a
