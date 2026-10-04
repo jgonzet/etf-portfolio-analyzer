@@ -4,8 +4,8 @@
 
 Terminar #31 (revisión de simplificación de la app); el plan vive en
 `docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
-(valuation solo con P/E) y D (sin expense_ratio). Siguen, en este orden: K
-(tipos duplicados en `types.py`), E (sacar `ctx["portfolio"]`), F (unificar el
+(valuation solo con P/E), D (sin expense_ratio) y K (se mantiene, sin
+cambios). Siguen, en este orden: E (sacar `ctx["portfolio"]`), F (unificar el
 helper de nivel de sobre-exposición), L junto con #32 (fixtures sintéticos y
 preview con el tamaño real del prompt de concentración; Ollama lo trunca sin
 avisar, ~10 mil tokens contra un contexto de 4096), mantenimiento menor (N, P,
@@ -13,7 +13,7 @@ Q, R; O espera a #16) y, al final, decidir qué hallazgos "a verificar" del plan
 merecen un issue. G, H y J se dejan como están salvo que molesten. #29 y #30
 quedan para otra sesión, una vez completo #31.
 
-Synced at: 54aa42f
+Synced at: 5123f63
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 

@@ -7,13 +7,12 @@ robustness. Tracked by #31.
 How to read this file:
 - The walkthrough (stages 1–7) is finished. A stage tagged `[OPEN]` means its
   cut candidates are still undecided, not that its reading is pending.
-- Each stage lists **cut candidates** (letters A–R, what is gained, what is
-  lost, and a `Decision:` line that is the only place a candidate's status is
-  kept) and **things to verify** (claims not yet confirmed; each says what was
-  and wasn't checked).
-- A few items were executed during the walkthrough, at the user's request;
-  they are marked DONE (candidates I and M, the smoke test change, the issue
-  reorganization).
+- Each stage lists **cut candidates** (letters A–R: what is gained, what is
+  lost, and a `Decision:` line; a decided one is tagged `[DONE]` or `[KEPT]`
+  in its title) and **things to verify** (claims not yet confirmed; each says
+  what was and wasn't checked).
+- The last section, "Still to do", is the live list of what is pending. It is
+  edited every time a candidate closes.
 - Dates: stages 1–4 were read on 2026-10-01, stages 5–7 on 2026-10-02.
 - The last section suggests an order for continuing.
 
@@ -42,7 +41,7 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
 `market_data_provider.py` (yfinance). Read in full on 2026-10-01.
 
 ### Cut candidates
-- **A. One generic helper for cache → fetch → stale fallback → set.**
+- **[DONE] A. One generic helper for cache → fetch → stale fallback → set.**
   `market_data.py` repeats that pattern five times (profile, holdings, asset
   classes, equity holdings, fund operations). Gain: roughly 100 lines, and #29
   (report stale cache served) becomes a change in one place instead of five.
@@ -124,7 +123,7 @@ six metrics. Overall the metrics are small, readable, one file each, and
 isolated from each other. Most of the weight is data computed for later use.
 
 ### Cut candidates
-- **C. Trim `valuation` to P/E only.** `pb`/`ps`/`pcf`, `spread` and
+- **[DONE] C. Trim `valuation` to P/E only.** `pb`/`ps`/`pcf`, `spread` and
   `by_etf` are fetched, cached, typed, computed and tested, then the
   valuation prompt explicitly tells the LLM to ignore them
   (`narration/valuation.py:61`). Nothing in `app/` reads them besides
@@ -141,7 +140,7 @@ isolated from each other. Most of the weight is data computed for later use.
   "pb/ps/pcf" line at the end of the valuation prompt was removed afterwards
   (commit `1e5d67c`). Left for later: the `docs/INSIGHTS.md` §5 text (candidate
   O).
-- **D. `expense_ratio` is not narrated** ("kept for the dashboard table").
+- **[DONE] D. `expense_ratio` is not narrated** ("kept for the dashboard table").
   It costs a full metric, a fetch per ETF, a cache file, a provider function,
   types and a test file. Stage 5 answered the question this depended on:
   nothing consumes it today. What remains is a product call: will #16 show
@@ -227,7 +226,7 @@ or what goes into it is parked for the per-insight refinement issues (#18,
   generic piece. Gain roughly 40 lines. Leaning towards leaving them: the two
   are small, and merging couples two layers on purpose kept apart.
   Decision: pending.
-- **I. Stop sending `prompt` in the HTTP response.** Each narration carried
+- **[DONE] I. Stop sending `prompt` in the HTTP response.** Each narration carried
   its exact prompt (the `concentration` one is ~27 KB), so the browser
   received all five prompts, which contain the portfolio. Only the runs log and
   the preview script need them. Keep the field in the log and drop it from the
@@ -308,15 +307,19 @@ UI consumes almost nothing.
   untracked-files decision of 2026-10-01. Cost: a dirty run could no longer be
   reproduced exactly. Leaning towards keeping it as is unless it hurts; it was
   built recently for a stated purpose. Decision: pending.
-- **K. Duplicate types in `types.py`.** `AssetClassPortfolio` and
+- **[KEPT] K. Duplicate types in `types.py`.** `AssetClassPortfolio` and
   `AssetClassRaw` have identical fields; so do `ValuationWeighted` and
   `EquityHoldingsRaw`. Small. Also, about 70 lines of `types.py` (estimate)
   belong to what C and D would remove (`Valuation*`, `ExpenseRatio*`,
-  `FundOperationsRaw`, pb/ps/pcf). Decision: pending, follows C/D. After C (2026-10-03) the `Valuation*`
-  spread types, pb/ps/pcf and `ValuationByETF` are gone, and so are the
+  `FundOperationsRaw`, pb/ps/pcf). Decision: KEPT AS IS 2026-10-03, no code change. After C and D the
+  `Valuation*` spread types, pb/ps/pcf and `ValuationByETF` are gone, and so are the
   `ExpenseRatio*` and `FundOperationsRaw` types (D); what is left is
-  `ValuationWeighted` and `EquityHoldingsRaw`, both now `{pe}`, still
-  identical to each other.
+  `ValuationWeighted` and `EquityHoldingsRaw`, both now `{pe}`. The two
+  pairs (`AssetClassRaw`/`AssetClassPortfolio`,
+  `EquityHoldingsRaw`/`ValuationWeighted`) have the same fields but different
+  roles (one ETF's raw data vs the portfolio's weighted result); merging
+  would save about 14 lines and lose that distinction, and they would have to
+  be split again as soon as one side gains a field.
 
 ### Things to verify before concluding anything
 - **`build_context` runs on the event loop** (by reading the code; not
@@ -389,7 +392,7 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   committed and exist on a fresh clone. Decision: agreed in direction
   2026-10-02; details (synthetic fixtures, preview flag, new DECISIONS entry)
   not done. Natural to do together with #32.
-- **M. PROGRESS.md: archive the old entries, keep the last N.** The file was
+- **[DONE] M. PROGRESS.md: archive the old entries, keep the last N.** The file was
   84 KB / 1,001 lines / 23 entries (its first 584 lines alone were about 36k
   tokens; the first read was truncated at the 25k-token cap and needed a second
   read) and the global CLAUDE.md made every session read all of it.
@@ -530,21 +533,22 @@ milestone meanings live: in GitHub itself (descriptions), with the rule in the
 user's global CLAUDE.md ("Roadmap") and the reasoning in DECISIONS 2026-09-29;
 no file in the repo lists the values, on purpose.
 
-## How to continue (suggested order, not a decision)
+## Still to do (live list)
 
-Status of each candidate is in its own `Decision:` line above; this is only a
-suggested order for the next session:
-1. **A** first: it is self-contained, covered by tests, and makes #29 simpler.
-2. **C and D together**, as one product question to settle with the user (will
-   #16 show `pb`/`ps`/`pcf`, the spread and the annual cost?). **K** follows.
-3. **E and F**: mechanical and small (E also edits four test files).
-4. **L**, ideally together with #32, since both are about previewing the
-   concentration prompt at its real size.
-5. Housekeeping when convenient: **N** (ask before deleting), **P**, **Q**
-   (verify first), **R**. **O** waits for #16.
-6. Leave as they are unless something hurts: **G**, **H**, **J**.
-7. The "things to verify" lists hold several findings that are not slimming
+Only what is pending; a candidate leaves this list when it gets its
+`[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, I, K, M.
+Order, not a decision:
+1. **E**, then **F**: mechanical and small (E also edits four test files).
+2. **L**, together with #32: both are about previewing the concentration
+   prompt at its real size.
+3. Housekeeping: **N** (ask before deleting), **P**, **Q** (verify first),
+   **R**. **O** waits for #16.
+4. **G, H, J**: leave as they are unless something hurts (still needs the
+   user's confirmation to mark them `[KEPT]`).
+5. Triage of the "things to verify" lists: several findings are not slimming
    (parser gaps, event loop and cache thread-safety, raw exception text in
    responses, upload limits). Decide which deserve an issue, preferably
-   folding them into existing ones (#29 for exception text; #28/#8 for deploy
-   concerns) rather than opening many new ones.
+   folding them into existing ones rather than opening many new ones.
+
+Out of this review, for a later session once it is complete: #29, #30.
