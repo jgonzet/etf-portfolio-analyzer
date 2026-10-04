@@ -7,6 +7,13 @@ decisions already described in the narrative of `docs/PROGRESS.md` — each entr
 cites the `PROGRESS.md` date it came from rather than repeating the full story.
 Most recent decision first.
 
+## The runs log keeps the commit and a dirty flag, not the diff or the untracked file names
+**Date:** 2026-10-03
+**Chose:** Each run line records `commit` (short hash of HEAD) and `dirty` (whether the working tree differed from it: tracked changes or non-ignored untracked files). The `diff` and `untracked` fields are gone; `dirty` now comes from one `git status --porcelain` call instead of `git diff HEAD` plus `git ls-files`.
+**Rejected:** Keeping the diff: the exact prompt is already stored in every line, so for a prompt-only change the diff repeats it, and it only adds information when other code changed (e.g. the metrics); meanwhile it copies the text of tracked files into a plain file, so a key pasted into one while testing would end up in `runs.jsonl`. Also rejected: a smarter diff that skips sensitive files — it would need a list of what is sensitive, more code than the feature it protects.
+**Reasoning:** The log's job (2026-10-01) is to tie an answer to the code that produced it. Commit plus `dirty` says whether the commit alone is enough; when it is not, the stored prompt is what matters most, and no real run had used the log yet, so nothing in use is lost. Verified that `dirty` is the same as before on 11 git situations (clean, modified, staged, deleted, untracked file, untracked directory, ignored file, non-ASCII name, empty directory).
+**Source:** This session (2026-10-03); `docs/SLIMMING_REVIEW_PLAN.md` stage 5, candidate J; commit `c03ac84`. Supersedes part of the two 2026-10-01 entries on the runs log.
+
 ## Narration previews run at two sizes: small branch-exercising fixtures and a full capture
 **Date:** 2026-10-03
 **Chose:** Keep the hand-picked fixtures in `tests/fixtures/` (small inputs chosen to exercise each branch of a prompt) and add `--capture path.json` to `scripts/preview_narration.py`, which builds the prompt from a full `/analyze` response saved by `scripts/capture_analyze.py`. The script prints the prompt length so the two sizes are told apart.
@@ -43,6 +50,7 @@ Most recent decision first.
 **Rejected:** Storing the contents of untracked files (e.g. via `git diff --no-index`) — it would make those runs reproducible, but a stray untracked file can hold anything (data exports, credentials), and the log is a plain file that would copy it. Leaving `dirty` with an empty diff — it misleads. Dropping `dirty` for untracked-only trees — the run did differ from the commit, hiding it is worse. Refusing to run — blocks the normal flow of trying a new module before committing it.
 **Reasoning:** The log's job is to tie an answer to the code that produced it; when that can't be done fully, the line should say so and name what is missing, instead of looking complete. Names are cheap, safe to store, and enough to know which files to look for. Once such a file is committed, the commit hash covers it.
 **Source:** This session (2026-10-01); `app/services/runs_log.py::_git_state`, `app/types.py::GitState`. Refines the entry below, which stays valid for everything else.
+**Superseded 2026-10-03:** the `untracked` list was removed too, along with the diff; `dirty` alone now says the tree differed. See the entry at the top of this file.
 
 ## Every narration run is appended by the app to a JSONL runs log, one line per run
 **Date:** 2026-10-01
@@ -50,6 +58,7 @@ Most recent decision first.
 **Rejected:** A script-only writer (`capture_analyze.py` appending the lines) — only test runs would be logged, not real `/analyze` calls, and the log is also meant as a troubleshooting source. One line per pair — each line is self-contained and easier to filter by insight, but repeats the run metadata, and the diff (~8 KB when dirty), in every line; one line per run keeps model, date and commit once with the pairs embedded in it. One file per run plus an index — more pieces for the same information. Refusing to capture on a dirty tree — more rigorous, but blocks trying a prompt without committing first. Extra metadata (branch, hash of the input CSV, per-narrator timing) — not needed to tie a run to its code; per-narrator timing would also need the app to measure it. Persisting the app's console log to a file — out of scope for now.
 **Reasoning:** The goal is to analyze many runs afterwards, with an LLM, to find how a prompt should change, and an answer only means something next to the exact prompt, model and code version that produced it. JSONL appends without reading the file and an LLM can read it directly. Writing from the app, not only from scripts, means every real run leaves a record; making a failed write non-fatal follows the same rule as the LLM calls. Known gaps, tracked as issues: the file holds real portfolio data because prompts embed it (#26), and it grows without bound and isn't persistent in a container (#27).
 **Source:** This session (2026-10-01); `app/services/runs_log.py`, `app/types.py::RunRecord`, `app/types.py::RunPair`.
+**Superseded 2026-10-03 (in part):** the `git diff HEAD` stored when the tree was dirty was removed; see "The runs log keeps the commit and a dirty flag" at the top of this file. Everything else here stands.
 
 ## Narration results carry an error category and the exact prompt; exception detail stays in the log
 **Date:** 2026-10-01

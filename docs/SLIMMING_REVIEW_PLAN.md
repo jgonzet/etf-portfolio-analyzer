@@ -222,18 +222,20 @@ or what goes into it is parked for the per-insight refinement issues (#18,
 #19, #20, #23, #25), not done as slimming.
 
 ### Cut candidates
-- **G. The `narrate()` boilerplate.** All five have the same shape: "if the
+- **[KEPT] G. The `narrate()` boilerplate.** All five have the same shape: "if the
   data this insight needs is missing, return `NO_DATA_ANALYSIS`, otherwise
   `generate_narration(build_prompt(enriched))`". The condition for "missing"
   differs per insight (a missing key, an empty list, a nested field), so the
   registry would need a per-insight check passed in next to `build_prompt`.
   Small gain (~25 lines) and it changes a convention decided on 2026-09-27;
-  leaning towards leaving it. Decision: pending.
-- **H. Merging the two registries** (`metrics/registry.py` and
+  Decision: KEPT AS IS 2026-10-03 (the user agreed: the saving is small and
+  it would change a convention).
+- **[KEPT] H. Merging the two registries** (`metrics/registry.py` and
   `narration/registry.py`, same decorator + dict + `pkgutil` loop) into one
   generic piece. Gain roughly 40 lines. Leaning towards leaving them: the two
   are small, and merging couples two layers on purpose kept apart.
-  Decision: pending.
+  Decision: KEPT AS IS 2026-10-03 (the user agreed: merging would couple two
+  layers kept apart on purpose).
 - **[DONE] I. Stop sending `prompt` in the HTTP response.** Each narration carried
   its exact prompt (the `concentration` one is ~27 KB), so the browser
   received all five prompts, which contain the portfolio. Only the runs log and
@@ -305,7 +307,7 @@ UI consumes almost nothing.
   use it": the UI uses nothing yet.
 
 ### Cut candidates
-- **J. Simplify the runs log.** `runs_log.py` is 134 lines (+215 of tests) and
+- **[DONE] J. Simplify the runs log.** `runs_log.py` is 134 lines (+215 of tests) and
   makes three git calls per request to store `commit`, `dirty`, `diff` and
   `untracked`. The exact prompt is already in each line, so `diff` and
   `untracked` mostly tell us how the prompt was built, which the prompt text
@@ -314,7 +316,13 @@ UI consumes almost nothing.
   roughly 35 lines and two fields on `GitState`, and would supersede the
   untracked-files decision of 2026-10-01. Cost: a dirty run could no longer be
   reproduced exactly. Leaning towards keeping it as is unless it hurts; it was
-  built recently for a stated purpose. Decision: pending.
+  built recently for a stated purpose. Decision: DONE 2026-10-03 (commit
+  `c03ac84`; new DECISIONS entry that supersedes part of the two 2026-10-01 ones).
+  Why it existed: to tie each answer to the exact code that produced it while
+  prompts are tried without committing each attempt. Cut because the prompt
+  text is already stored in each line and the diff could copy secrets from
+  tracked files. `dirty` now comes from one `git status --porcelain` call;
+  checked identical to the old logic on 11 git situations.
 - **[KEPT] K. Duplicate types in `types.py`.** `AssetClassPortfolio` and
   `AssetClassRaw` have identical fields; so do `ValuationWeighted` and
   `EquityHoldingsRaw`. Small. Also, about 70 lines of `types.py` (estimate)
@@ -571,14 +579,13 @@ no file in the repo lists the values, on purpose.
 
 Only what is pending; a candidate leaves this list when it gets its
 `[DONE]`/`[KEPT]` tag and `Decision:` line above (and, if it changed code, a
-`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, I, K, L, M, N, P, Q, R.
-Order, not a decision:
-1. **O** waits for #16 (`docs/INSIGHTS.md` prompt drafts and the pb/ps/pcf text).
-2. **G, H, J**: leave as they are unless something hurts (still needs the
-   user's confirmation to mark them `[KEPT]`).
-3. Triage of the "things to verify" lists: several findings are not slimming
+`docs/PROGRESS.md` entry). Closed so far: A, B (retracted), C, D, E, F, G, H,
+I, J, K, L, M, N, P, Q, R. Order, not a decision:
+1. Triage of the "things to verify" lists: several findings are not slimming
    (parser gaps, event loop and cache thread-safety, raw exception text in
    responses, upload limits). Decide which deserve an issue, preferably
    folding them into existing ones rather than opening many new ones.
+2. **O** waits for #16 (`docs/INSIGHTS.md` prompt drafts and the pb/ps/pcf
+   text): decide where to leave it so it is not lost when #31 closes.
 
 Out of this review, for a later session once it is complete: #29, #30. Also outside it: #32 (truncation of the concentration prompt) and, for the synthetic fixtures, #24.

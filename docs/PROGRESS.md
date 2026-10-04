@@ -3,19 +3,14 @@
 ## Next
 
 Terminar #31 (revisión de simplificación de la app); el plan vive en
-`docs/SLIMMING_REVIEW_PLAN.md`. Ya están hechos A (helper de caché), C
-(valuation solo con P/E), D (sin expense_ratio), K (se mantiene, sin cambios),
-E (sin `ctx["portfolio"]`), F (un solo helper de nivel de sobre-exposición) y L
-(preview con el tamaño real; los fixtures sintéticos pasaron a #24); N se
-decidió mantener (el diagrama viejo queda de ejemplo para el actualizado, que
-se hace cuando la app esté cerrada) P (los scripts comparten el arranque
-del servidor) Q (se borraron las plantillas de issues) y R (`.gitignore` recortado). Siguen, en este orden: O espera a #16 y, al final,
-decidir qué hallazgos "a verificar" del plan merecen un issue. G, H y J se
-dejan como están salvo que molesten. El truncamiento del prompt de
-concentración es #32, un issue aparte; #29 y #30 quedan para otra sesión, una
-vez completo #31.
+`docs/SLIMMING_REVIEW_PLAN.md`. Ya se decidieron todos los candidatos de
+recorte (hechos o mantenidos). Falta decidir qué hallazgos "a verificar" del
+plan merecen un issue (preferiblemente sumados a issues existentes) y dónde
+dejar el candidato O (el texto de `docs/INSIGHTS.md`), que espera a #16; con
+eso se cierra #31. El truncamiento del prompt de concentración es #32, un issue
+aparte; #29 y #30 quedan para otra sesión, una vez completo #31.
 
-Synced at: 29b5852
+Synced at: c03ac84
 
 Entries before 2026-09-30 are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -545,3 +540,36 @@ En `scripts/smoke_test.py`, `wait_for_health` y `post_analyze` pasan a ser públ
 ### Tests
 
 - Sin tests automáticos (son scripts manuales). Se corrieron de verdad: el smoke test completo (`OK`), y la captura de `data/sample.csv` (guardó el JSON con las claves esperadas; el archivo de prueba se borró después). En el camino de fallo (se forzó un tiempo de espera mínimo) ambos terminan con código 1, apagan el servidor y dejan el puerto libre. `uv run mypy scripts/` sin errores.
+
+## 2026-10-03 — El log de corridas guarda solo el commit y un indicador `dirty` (candidato J de #31)
+
+### Purpose
+
+Cada línea del log de corridas (`runs.jsonl`) guardaba el estado del código: commit, `dirty`, el `diff` de los archivos trackeados y los nombres de los archivos nuevos sin trackear. El prompt exacto ya está en cada línea, así que el `diff` repetía casi lo mismo, y además copiaba en texto plano cambios de archivos trackeados (una clave pegada ahí para probar habría quedado en el log).
+
+### Input
+
+Sin cambios.
+
+### Output
+
+`RunRecord` conserva `commit` y `dirty` (verdadero si hay cambios en archivos trackeados o archivos nuevos sin ignorar); se quitaron `diff` y `untracked`. Las líneas ya escritas en un `runs.jsonl` viejo conservan esos campos; nada las lee.
+
+### Logic
+
+`_git_state` hace ahora dos llamadas a git por pedido (`rev-parse --short HEAD` y `status --porcelain`) en vez de tres, y `dirty` es si `status` devolvió algo. Si git no está disponible, ambos campos son `None`, igual que antes.
+
+### Important assumptions
+
+- Una corrida hecha con cambios sin commitear ya no se puede reproducir exactamente desde el log (el prompt sí queda guardado). Si el cambio fue en código que no es el prompt (por ejemplo las métricas), solo se sabe que existió.
+- Ninguna corrida real había usado el log todavía, así que no se perdió nada que se esté usando.
+
+### Location
+
+- `app/services/runs_log.py`, `app/types.py` (`GitState`, `RunRecord`), `tests/test_runs_log.py`, `README.md` (sección "Runs log"). Commit: `c03ac84`. Decisión en `docs/DECISIONS.md`.
+
+### Tests
+
+- `uv run pytest` → 149 verdes (mismos que antes: se ajustaron los de estado de git, y uno nuevo comprueba que no se guardan nombres ni contenidos de archivos); `uv run mypy` sin errores.
+- `dirty` comparado con la lógica anterior en 11 situaciones de git reales en repos temporales (limpio, modificado, en subcarpeta, borrado, archivo nuevo, carpeta nueva, archivo staged nuevo y modificado, archivo ignorado, nombre con caracteres no ASCII, carpeta vacía): idéntico en todas.
+- `scripts/smoke_test.py` completo contra el servidor real (chequea el log de corridas): `OK`.
