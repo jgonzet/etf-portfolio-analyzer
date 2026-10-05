@@ -2,7 +2,8 @@
 """End-to-end smoke test for POST /analyze.
 
 Starts the real app (uvicorn), uploads the testing portfolio (the richer
-local one when present, else `data/sample.csv`), checks the response has the
+local one when present, else `data/sample.csv`), checks /health keeps answering while it
+runs, checks the response has the
 full expected shape and a few sanity-checked values, then tears the server
 down. Hits real yfinance/Ollama — no mocks — since the
 point is to catch pipeline regressions that unit tests, which mock the
@@ -17,6 +18,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -24,6 +26,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TypedDict
 
 HOST = "127.0.0.1"
 PORT = 8931
@@ -34,6 +37,8 @@ SAMPLE_CSV = REPO_ROOT / "data" / "sample.csv"
 STRESS_CSV = REPO_ROOT / "data" / "Portfolio Thunderhound - Portafolio.csv"
 STARTUP_TIMEOUT_SECONDS = 20.0
 REQUEST_TIMEOUT_SECONDS = 300.0  # first run has to hit yfinance for every holding, uncached
+HEALTH_PROBE_INTERVAL_SECONDS = 0.2
+MAX_HEALTH_LATENCY_SECONDS = 0.25  # /health must answer this fast while /analyze is working
 
 EXPECTED_RESPONSE_KEYS = {
     "sectors",
@@ -91,6 +96,45 @@ def post_analyze(csv_path: Path) -> dict:
             return json.loads(resp.read())
     except urllib.error.HTTPError as e:
         raise SmokeTestFailure(f"POST /analyze failed: {e.code} {e.read().decode(errors='replace')}") from e
+
+
+class HealthProbes(TypedDict):
+    """Latencies of the /health calls made while /analyze was in flight."""
+
+    latencies: list[float]
+
+
+def post_analyze_probing_health(csv_path: Path) -> tuple[dict, HealthProbes]:
+    """POST /analyze in a thread and call /health repeatedly until it returns.
+
+    Shows whether the server stays responsive while /analyze fetches market data.
+    """
+    result: dict[str, dict] = {}
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            result["response"] = post_analyze(csv_path)
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=run)
+    probes: HealthProbes = {"latencies": []}
+    worker.start()
+    while worker.is_alive():
+        started = time.monotonic()
+        try:
+            with urllib.request.urlopen(f"{BASE_URL}/health", timeout=REQUEST_TIMEOUT_SECONDS):
+                pass
+        except (urllib.error.URLError, ConnectionError) as e:
+            raise SmokeTestFailure(f"/health failed while /analyze was running: {e}") from e
+        if worker.is_alive():  # a probe that finished after /analyze did says nothing
+            probes["latencies"].append(time.monotonic() - started)
+        time.sleep(HEALTH_PROBE_INTERVAL_SECONDS)
+    worker.join()
+    if errors:
+        raise errors[0]
+    return result["response"], probes
 
 
 class RunningServer:
@@ -173,6 +217,19 @@ def _run_checks(response: dict) -> None:
             print(f"  WARNING: LLM narration unavailable for {insight!r} (non-fatal): {narration['error']} — {narration['summary']}")
 
 
+def _check_health_stayed_responsive(probes: HealthProbes) -> None:
+    latencies = probes["latencies"]
+    if not latencies:
+        print("  WARNING: /analyze finished before any /health probe (warm cache?); responsiveness not checked")
+        return
+    slowest = max(latencies)
+    _check(
+        slowest < MAX_HEALTH_LATENCY_SECONDS,
+        f"/health took {slowest:.2f}s while /analyze was running (limit {MAX_HEALTH_LATENCY_SECONDS}s)",
+    )
+    print(f"  /health stayed responsive during /analyze: {len(latencies)} probes, slowest {slowest * 1000:.0f} ms")
+
+
 def _check_runs_log(path: Path, response: dict) -> None:
     _check(path.exists(), f"/analyze did not write the runs log at {path}")
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -207,7 +264,8 @@ def main() -> int:
         with running_server({"RUNS_LOG_PATH": str(runs_log)}) as server:
             wait_for_health()
             print(f"Server up. POSTing {csv_path.name} to /analyze ...")
-            response = post_analyze(csv_path)
+            response, probes = post_analyze_probing_health(csv_path)
+            _check_health_stayed_responsive(probes)
             _run_checks(response)
             _check_runs_log(runs_log, response)
     except SmokeTestFailure as e:
