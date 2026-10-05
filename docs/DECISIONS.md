@@ -4,6 +4,16 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## Each `JsonFileCache` has its own write lock, and `build_context` runs in the threadpool
+**Date:** 2026-10-04
+**Chose:** `JsonFileCache.set` holds a per-instance `threading.Lock` while it updates the store and rewrites the file; reads take no lock. `/analyze` runs `build_context` with `run_in_threadpool`.
+**Rejected:**
+- One global lock in `market_data.py` — it would also serialize the yfinance calls, the slow part, and cancel the point of leaving the event loop.
+- Leaving `build_context` on the event loop — fine for one local user, but `/health` and every other request wait during a cold run (#8, #28).
+- Locking reads too — a single-key dict lookup is atomic, so it only adds waiting.
+- De-duplicating concurrent fetches of the same cold ETF — nothing is corrupted, only repeated work; not worth the extra code now.
+**Source:** #34; commits `26435b5`, `e1a404c`.
+
 ## An upload with an unusable quantity is rejected with a 400, never corrected
 **Date:** 2026-10-04
 **Chose:** `parse_portfolio` answers 400, with the reason and the CSV line, to a blank, zero or negative `quantity` and to an empty, binary or header-only file; the upload is never altered to make it pass.

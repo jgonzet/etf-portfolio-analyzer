@@ -2,10 +2,9 @@
 
 ## Next
 
-1. #34 — Move build_context off the event loop and make the market-data cache thread-safe
-2. #16 — Update the frontend to render the closed insight data and visualizations
+1. #16 — Update the frontend to render the closed insight data and visualizations
 
-Synced at: 9a4112c
+Synced at: e1a404c
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -251,3 +250,43 @@ El archivo subido a `POST /analyze`, leído por `parse_portfolio`.
 ### Issues
 
 - Cerrado por esta unidad: #35.
+
+## 2026-10-04 — `build_context` sale del event loop y la caché de mercado escribe con lock (#34)
+
+### Purpose
+
+Que mientras `/analyze` busca datos de mercado (minutos con la caché fría) el servidor siga atendiendo `/health` y los estáticos, sin que la caché se corrompa con varios threads.
+
+### Input
+
+Una subida a `POST /analyze` (sin cambios de formato).
+
+### Output
+
+La misma respuesta de `/analyze` que antes. Cambia el comportamiento del servidor: otros pedidos ya no esperan a que termine el análisis.
+
+### Logic
+
+1. `analyze_portfolio` llama a `build_context` con `run_in_threadpool`, igual que ya se hacía con las narraciones y `log_run`.
+2. `JsonFileCache.set` toma un `threading.Lock` por instancia mientras actualiza el diccionario y reescribe el archivo; cada archivo de caché tiene su propio lock.
+3. Las lecturas (`get`, `get_stale`, `age_seconds`) no toman el lock: buscar una sola clave es atómico en CPython y solo `set` recorre el diccionario.
+
+### Important assumptions
+
+- Dos pedidos que piden a la vez el mismo ETF frío lo buscan los dos en Yahoo (trabajo duplicado, nada se corrompe). Aceptado; ver `docs/DECISIONS.md` (2026-10-04).
+- El umbral de 0.25 s del smoke test detecta el bloqueo con la caché tibia (el código viejo daba 0.43 s). No se probó con dos `/analyze` simultáneos contra el servidor real.
+- La seguridad de las lecturas sin lock depende de CPython (GIL); no se verificó en otro intérprete.
+
+### Location
+
+`app/main.py`, `app/services/cache.py`, `tests/test_cache.py`, `scripts/smoke_test.py`. Commits `26435b5` (código y test) y `e1a404c` (smoke test).
+
+### Tests
+
+- 209 tests verdes (eran 208) y `uv run mypy app/` sin errores. Nuevo: 40 threads escribiendo claves distintas en una misma caché; verifica que no hubo errores y que todas las entradas quedaron en memoria y en el archivo (releído con una instancia nueva).
+- Sacando el lock, ese test falla 5 de 5 veces; con el lock pasa 5 de 5.
+- `scripts/smoke_test.py` ahora consulta `/health` cada 0.2 s mientras corre `/analyze` y falla si alguna respuesta tarda más de 0.25 s. Con el cambio: 3 corridas, la consulta más lenta entre 4 y 6 ms (44 a 71 consultas). Sacando el `run_in_threadpool`: falló con 0.43 s.
+
+### Issues
+
+- Cerrado por esta unidad: #34.
