@@ -4,6 +4,16 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## Geographic exposure uses each company's country of domicile from yfinance
+**Date:** 2026-11-02
+**Chose:** The geographic insight groups holdings by the company's `country` (domicile) from the same `.info` call as the sector, over the top-10 holdings only. The top-10 limit is a documented limitation, not an issue.
+**Rejected:**
+- The issuer's country breakdown (iShares, etc.) — covers cases like EIRL's 75/12/10, but needs a fragile scraper per issuer and a terms-of-use check.
+- A paid ETF-data API — full coverage, but a key in `.env.secrets`, a cost, and a change to the provider layer.
+- Listing or revenue country — yfinance doesn't provide it (DCC.L and ICLR are Irish companies listed in London and the US).
+**Why:** With yfinance, EIRL's 10 visible holdings are all Irish, so the non-Irish part of the label-vs-real case sits outside the top 10 and can't be shown.
+**Source:** #37, #38, #39.
+
 ## Each `JsonFileCache` has its own write lock, and `build_context` runs in the threadpool
 **Date:** 2026-10-04
 **Chose:** `JsonFileCache.set` holds a per-instance `threading.Lock` while it updates the store and rewrites the file; reads take no lock. `/analyze` runs `build_context` with `run_in_threadpool`.
