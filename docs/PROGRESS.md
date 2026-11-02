@@ -2,9 +2,13 @@
 
 ## Next
 
-1. #16 — Update the frontend to render the closed insight data and visualizations
+1. #37 — Add country to the company profile and handle missing values
+2. #38 — Compute the geographic exposure metric (defines the data #16 will draw)
+3. #16 — Update the frontend to render the closed insight data and visualizations
+4. #39 — Narrate geographic exposure
+5. #40 — Second refinement pass: geographic exposure prompt
 
-Synced at: e1a404c
+Synced at: ff4926d
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
