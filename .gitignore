@@ -44,3 +44,5 @@ tests/fixtures/*_narration.py
 
 # Claude Code local permission/session config — machine-specific, not shared
 .claude/
+# Dev-mode copy of a real /analyze capture (scripts/dev_capture.py)
+app/static/dev/
