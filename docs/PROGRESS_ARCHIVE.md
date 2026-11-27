@@ -175,7 +175,7 @@ Dos cambios: (1) que la llamada bloqueante al LLM en `/analyze` no congele el ev
 - Frontend backend: `app/main.py` (`STATIC_DIR`, `index`, `health`, `app.mount`).
 - Estáticos: `app/static/index.html`, `app/static/style.css`, `app/static/app.js`.
 - Docs: `README.md` (sección "Frontend", tabla de endpoints).
-- Commits: `2143d0e` (threadpool), `550d94d` (frontend).
+- Commits: `130b24f` (threadpool), `4e42f78` (frontend).
 
 ### Tests
 
@@ -219,7 +219,7 @@ Evitar re-pegarle a yfinance en cada `/analyze`. Un portfolio de 10–20 ETFs ta
 - Capa yfinance: `app/services/market_data_provider.py` (`fetch_etf_holdings`, `fetch_sector`).
 - Orquestación cache + provider: `app/services/market_data.py` (`get_etf_holdings`, `get_sector`, constantes `CACHE_*`, singletons `_holdings_cache` / `_sector_cache`).
 - Docs: `README.md` (sección "Caching", tabla de env vars; 3 bullets nuevos en "Known pending items").
-- Commits: `da2e6bc` (cache + tests), `2b424bb` (provider + integración + `.gitignore`), `d7173e2` (README).
+- Commits: `afe66c3` (cache + tests), `d8f5d3c` (provider + integración + `.gitignore`), `ed4ec07` (README).
 
 ### Tests
 
@@ -250,7 +250,7 @@ Solo config de tooling; sin cambios de runtime.
 
 ### Location
 
-`pyproject.toml` (`[tool.mypy] files`), `.github/workflows/ci.yml` (step "Run mypy"). Commit `5a9134f`.
+`pyproject.toml` (`[tool.mypy] files`), `.github/workflows/ci.yml` (step "Run mypy"). Commit `23d53cb`.
 
 ### Tests
 
@@ -289,7 +289,7 @@ Solo tests. `tests/test_market_data.py` pasa de 8 a 17 tests (1 fixture nueva + 
 - Tests: `tests/test_market_data.py`, sección "cache orchestration: get_etf_holdings / get_sector" (fixture `isolated_cache`, constante `HOLDINGS_VOO`, helper `_raise_value_error`, 9 `test_*`).
 - Código bajo test (sin cambios): `app/services/market_data.py` (`get_etf_holdings`, `get_sector`).
 - Docs: `README.md` "Known pending items" — el bullet de "Test coverage gaps" ya no lista la orquestación de cache.
-- Commit: `2250072`.
+- Commit: `a3a567d`.
 
 ### Tests
 
@@ -339,7 +339,7 @@ Reemplazar el pipeline hardcodeado de sector exposure (`main.py` llamando a mano
 - Tipos nuevos: `app/types.py`
 - Endpoint: `app/main.py` (`/analyze` usa `build_context` + `run_all`)
 - Doc de referencia de la forma exacta de cada dato: `docs/insights.md`
-- Commit: `1af2533`.
+- Commit: `2d466a2`.
 
 ### Tests
 
@@ -349,7 +349,7 @@ Reemplazar el pipeline hardcodeado de sector exposure (`main.py` llamando a mano
 
 ### Purpose
 
-Cerrar la deuda de tests automatizados del paquete `app/metrics/` (agregado en `1af2533` sin tests, según quedó anotado en la entrada anterior). Son cálculos con plata real, así que se priorizó por riesgo en vez de cobertura pareja. Durante la exploración apareció un bug real no documentado: `_etf_usd_exposure` perdía la cantidad de la primera posición cuando un ticker aparecía dos veces en el portfolio — se arregló como parte de este cierre.
+Cerrar la deuda de tests automatizados del paquete `app/metrics/` (agregado en `2d466a2` sin tests, según quedó anotado en la entrada anterior). Son cálculos con plata real, así que se priorizó por riesgo en vez de cobertura pareja. Durante la exploración apareció un bug real no documentado: `_etf_usd_exposure` perdía la cantidad de la primera posición cuando un ticker aparecía dos veces en el portfolio — se arregló como parte de este cierre.
 
 ### Input
 
@@ -369,14 +369,14 @@ Sin cambios en el shape de `AnalyzeResponse`. El fix cambia el *valor* de `etf_u
 
 ### Important assumptions
 
-- El caso de un ETF con holdings fetcheados pero vacíos (ya documentado como gap conocido en la entrada del `1af2533`) sigue sin resolverse — se agregó un test que fija ese comportamiento actual (el ETF queda ausente de `etf_usd_exposure`), no se arregló.
+- El caso de un ETF con holdings fetcheados pero vacíos (ya documentado como gap conocido en la entrada del `2d466a2`) sigue sin resolverse — se agregó un test que fija ese comportamiento actual (el ETF queda ausente de `etf_usd_exposure`), no se arregló.
 - `sector_exposure.py` (passthrough trivial a `group_by_sector`, ya cubierto indirectamente) y toda la narración LLM quedaron fuera de alcance a pedido explícito.
 
 ### Location
 
 - Fix: `app/metrics/context.py` (`_etf_usd_exposure`).
 - Tests nuevos: `tests/test_metrics_context.py`, `tests/test_metrics_overlap.py`, `tests/test_metrics_concentration.py`, `tests/test_metrics_asset_class.py`, `tests/test_metrics_valuation.py`, `tests/test_metrics_expense_ratio.py`, `tests/test_metrics_registry.py`.
-- Commits: `3322e2c`..`9fb854f` (7 commits, uno por módulo + uno para el fix).
+- Commits: `cf9c681`..`eefc9f6` (7 commits, uno por módulo + uno para el fix).
 
 ### Tests
 
@@ -416,7 +416,7 @@ Mismo input de siempre: `ctx["weighted"]` (`list[ExposureBySymbol]`), armado una
 - Prompt: `app/services/llm.py` (`_build_prompt`)
 - Tipos: `app/types.py` (`SectorExposure.is_concentrated`)
 - Limpieza: `app/services/market_data.py` (sin `group_by_sector`)
-- Commits: `f6ee715` (migración), `160f590` (tests)
+- Commits: `4beebe6` (migración), `385a3dc` (tests)
 
 ### Tests
 
@@ -458,7 +458,7 @@ Mismo `AnalyzeResponse`, sin cambios de forma. `MetricContext` gana 3 campos nue
 - `app/services/market_data.py` (limpieza, sin `get_all_holdings`/`weight_by_exposure`)
 - `app/metrics/asset_class.py`, `app/metrics/valuation.py`, `app/metrics/expense_ratio.py`
 - Nuevo: `scripts/smoke_test.py` (end-to-end real contra la app, yfinance y Ollama en vivo)
-- Commit: `d939c0f`
+- Commit: `63ef984`
 
 ### Tests
 
@@ -498,7 +498,7 @@ Cada holding en `concentration.holdings` gana `pct_of_sector` (su share dentro d
 - `app/metrics/concentration.py` (`_overweight_level`)
 - `app/types.py` (`ConcentrationHolding`, `OverweightLevel`)
 - `tests/test_metrics_concentration.py`
-- Commits: `ff29dd7`, `328c69b`
+- Commits: `270b44a`, `b9f327e`
 
 ### Tests
 
@@ -534,7 +534,7 @@ Cerrar la brecha de datos de asset class. `bond_ranking`/`cash_ranking`/`preferr
 - `app/metrics/asset_class.py` (`_category_breakdown`, `CATEGORY_TOP_N = 5`)
 - `app/types.py` (`AssetClassCategoryBreakdown`, `AssetClassCategoryEntry`, `AssetClassCategoryRest`)
 - `tests/test_metrics_asset_class.py`
-- Commits: `2b5bc2c`, `972be07`
+- Commits: `df06e17`, `af53e60`
 
 ### Tests
 
@@ -575,7 +575,7 @@ Nuevo: `ctx["weighted"]` gana un campo `pe` por empresa. Se obtiene fusionando e
 - `app/metrics/valuation.py` (`_pe_bins`, `_pe_entry`, `PE_BIN_WIDTH`, `PE_BIN_MAX`, `PE_TOP_N`)
 - `app/types.py` (`CompanyProfile`, `PEDistribution`, `PEDistributionBin`, `PEExtremes`, `PECompanyEntry`)
 - `tests/test_market_data.py`, `tests/test_metrics_context.py`, `tests/test_metrics_valuation.py`
-- Commits: `fe7b3e8`, `70d2f9e`
+- Commits: `d765102`, `dfe9485`
 
 ### Tests
 
@@ -613,7 +613,7 @@ Sin cambios de entrada — sigue usando `ctx["weighted"]` y `ctx["etf_usd_exposu
 - `app/metrics/overlap.py`
 - `app/types.py` (`SharedHolding`, `OverlapByETF`, `OverlapResult`)
 - `tests/test_metrics_overlap.py`
-- Commit: `ebbd7d4`
+- Commit: `2cbcaae`
 
 ### Tests
 
@@ -652,7 +652,7 @@ Sin cambios de entrada — `ctx["weighted"]`.
 - `app/types.py` (`SectorExposure`, `OverweightLevel`)
 - `app/services/llm.py` (`_build_prompt`)
 - `tests/test_metrics_sector_exposure.py`, `tests/test_llm.py`
-- Commit: `d7e7b8d`
+- Commit: `72686dd`
 
 ### Tests
 
@@ -696,7 +696,7 @@ Arrancar la Fase 2 del proyecto (implementar la narración de cada insight, defi
 - `app/main.py`, `app/types.py` (`AnalyzeResponse.narration`)
 - `scripts/preview_narration.py` (nuevo), `scripts/smoke_test.py` (clave `narration` en vez de `analysis`)
 - `tests/fixtures/sector_exposure_narration.py` (nuevo), `tests/test_llm.py` (borrado)
-- Commit: `659957b`
+- Commit: `8b35700`
 
 ### Tests
 
@@ -741,7 +741,7 @@ Segundo insight narrado de Fase 2 (después de sector_exposure): implementar la 
 - `app/narration/overlap.py` (nuevo)
 - `tests/fixtures/overlap_narration.py` (nuevo)
 - `scripts/smoke_test.py` (chequeo de narración para overlap sumado)
-- Commit: `f834dde`
+- Commit: `dd1acb7`
 
 ### Tests
 
@@ -1025,7 +1025,7 @@ El prompt exacto de cada narración viajaba en la respuesta HTTP de `/analyze` (
 - `app/types.py` (docstring de `LLMAnalysis.prompt`)
 - `tests/test_analyze_endpoint.py` (dos tests existentes ajustados a la nueva forma)
 - `scripts/smoke_test.py` (`STRESS_CSV`, `_pick_csv`, `REQUEST_TIMEOUT_SECONDS`, `_run_checks`, `_check_runs_log`)
-- Commits: `b838dcb` (la respuesta sin prompts), `d00d0cd` (smoke test). La nota en `docs/DECISIONS.md` y el cambio en `README.md` van en `8defc91`.
+- Commits: `4102279` (la respuesta sin prompts), `5743d21` (smoke test). La nota en `docs/DECISIONS.md` y el cambio en `README.md` van en `6ff9a8f`.
 
 ### Tests
 
@@ -1062,7 +1062,7 @@ Sin cambios. Las respuestas, los archivos de caché (`etf_holdings.json`, `asset
 
 - `app/services/market_data.py` (`_cached_fetch` y los cuatro getters)
 - `tests/test_market_data.py`
-- Commit: `ece74ca`.
+- Commit: `37b2d7d`.
 
 ### Tests
 
@@ -1094,7 +1094,7 @@ Sin cambios en `/analyze`. `fetch_equity_holdings` ahora lee solo `Price/Earning
 
 ### Important assumptions
 
-- El texto del prompt de valuation no se modificó (por la regla de no cambiar un prompt que funciona sin acordar cómo juzgarlo). Su última instrucción todavía dice "No entres en pb/ps/pcf ni en el detalle por ETF"; queda inofensiva pero obsoleta, para limpiar junto con #25. — Resuelto 2026-10-03: la línea se quitó del prompt (commit `1e5d67c`) a pedido del usuario; se compararon a mano dos respuestas del modelo con y sin la línea sobre el fixture y ninguna menciona pb/ps/pcf ni detalle por ETF (el modelo varía entre corridas, así que es una comprobación chica, no una medición).
+- El texto del prompt de valuation no se modificó (por la regla de no cambiar un prompt que funciona sin acordar cómo juzgarlo). Su última instrucción todavía dice "No entres en pb/ps/pcf ni en el detalle por ETF"; queda inofensiva pero obsoleta, para limpiar junto con #25. — Resuelto 2026-10-03: la línea se quitó del prompt (commit `bb24063`) a pedido del usuario; se compararon a mano dos respuestas del modelo con y sin la línea sobre el fixture y ninguna menciona pb/ps/pcf ni detalle por ETF (el modelo varía entre corridas, así que es una comprobación chica, no una medición).
 - Sigue sin protección el caso `1 / P/E` con P/E = 0, que lanzaría `ZeroDivisionError` y dejaría fuera a ese ETF (ver "cosas a verificar" de la etapa 2 del plan). No se vio en los datos reales.
 - Los fixtures de narración están ignorados por git; el de valuation se ajustó a la nueva forma solo en esta máquina, y conserva el 21.39 original capturado.
 - `docs/INSIGHTS.md` §5 todavía describe los cuatro ratios; se actualiza con el candidato O, después de #16.
@@ -1103,7 +1103,7 @@ Sin cambios en `/analyze`. `fetch_equity_holdings` ahora lee solo `Price/Earning
 
 - `app/metrics/valuation.py`, `app/services/market_data_provider.py`, `app/types.py`, `app/narration/valuation.py` (solo el docstring)
 - `tests/test_metrics_valuation.py`
-- Commit: `fa43d23`. Decisión en `docs/DECISIONS.md`.
+- Commit: `2fd6848`. Decisión en `docs/DECISIONS.md`.
 
 ### Tests
 
@@ -1141,7 +1141,7 @@ Solo se quitó código: `app/metrics/expense_ratio.py`, `fetch_fund_operations` 
 
 - Borrados: `app/metrics/expense_ratio.py`, `tests/test_metrics_expense_ratio.py`.
 - Editados: `app/types.py`, `app/metrics/context.py`, `app/services/market_data.py`, `app/services/market_data_provider.py`, `scripts/smoke_test.py`, `README.md` y los tests que armaban un contexto con `fund_operations`.
-- Commit: `2a1983d`. Decisión en `docs/DECISIONS.md`.
+- Commit: `a666b57`. Decisión en `docs/DECISIONS.md`.
 
 ### Tests
 
@@ -1174,7 +1174,7 @@ Se borró el campo del tipo y la línea en `build_context`; se ajustaron los tes
 ### Location
 
 - `app/metrics/context.py` y los tests `tests/test_metrics_*.py`.
-- Commit: `4d56a9b`.
+- Commit: `d3f42c3`.
 
 ### Tests
 
@@ -1210,7 +1210,7 @@ Sin cambios en la respuesta de `/analyze`: mismos niveles para cada sector y cad
 ### Location
 
 - `app/metrics/levels.py` (nuevo), `app/metrics/sector_exposure.py`, `app/metrics/concentration.py`.
-- Commit: `bdf22a1`.
+- Commit: `16db15f`.
 
 ### Tests
 
@@ -1243,7 +1243,7 @@ Con `--capture`, la respuesta guardada se usa como `enriched` (trae la salida de
 
 ### Location
 
-- `scripts/preview_narration.py`. Commit: `6f785cd`. Decisión en `docs/DECISIONS.md`.
+- `scripts/preview_narration.py`. Commit: `1d4f0c7`. Decisión en `docs/DECISIONS.md`.
 
 ### Tests
 
@@ -1274,7 +1274,7 @@ En `scripts/smoke_test.py`, `wait_for_health` y `post_analyze` pasan a ser públ
 
 ### Location
 
-- `scripts/smoke_test.py`, `scripts/capture_analyze.py`. Commit: `47cc36d`.
+- `scripts/smoke_test.py`, `scripts/capture_analyze.py`. Commit: `807eb88`.
 
 ### Tests
 
@@ -1305,7 +1305,7 @@ Sin cambios.
 
 ### Location
 
-- `app/services/runs_log.py`, `app/types.py` (`GitState`, `RunRecord`), `tests/test_runs_log.py`, `README.md` (sección "Runs log"). Commit: `c03ac84`. Decisión en `docs/DECISIONS.md`.
+- `app/services/runs_log.py`, `app/types.py` (`GitState`, `RunRecord`), `tests/test_runs_log.py`, `README.md` (sección "Runs log"). Commit: `100c071`. Decisión en `docs/DECISIONS.md`.
 
 ### Tests
 
@@ -1344,7 +1344,7 @@ Solo cambió el texto de los mensajes; ni los códigos de error (`error`, `reaso
 ### Location
 
 - `app/main.py`, `app/metrics/asset_class.py`, `app/metrics/valuation.py`, `app/services/llm.py`, `app/services/market_data_provider.py`, `app/narration/registry.py`, `app/metrics/sector_exposure.py` (un comentario), `tests/test_metrics_asset_class.py`, `tests/test_metrics_valuation.py`.
-- Commit: `2c8895b`. Decisión en `docs/DECISIONS.md`.
+- Commit: `5601011`. Decisión en `docs/DECISIONS.md`.
 
 ### Tests
 

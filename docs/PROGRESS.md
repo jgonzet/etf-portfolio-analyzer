@@ -8,7 +8,7 @@
 4. #39 — Narrate geographic exposure
 5. #40 — Second refinement pass: geographic exposure prompt
 
-Synced at: ff4926d
+Synced at: 16ff3a9
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -61,7 +61,7 @@ El plan `docs/SLIMMING_REVIEW_PLAN.md`: siete etapas de lectura (mapa general, d
 ### Location
 
 - Plan y resultado: `docs/SLIMMING_REVIEW_PLAN.md` (sección "Outcome"). Decisiones: `docs/DECISIONS.md` (entradas del 2026-10-03).
-- Commits: de `ece74ca` a `b87e97c` (28 commits, de código y de documentación).
+- Commits: de `37b2d7d` a `281bc2d` (28 commits, de código y de documentación).
 
 ### Tests
 
@@ -108,7 +108,7 @@ El portfolio subido (CSV) y las respuestas de Yahoo Finance, o el caché en disc
 
 - Forma de los datos: `app/types.py` (`DataStatus`, `DataIssue` y sus tres variantes, `AnalyzeError`). Decisión: `docs/DECISIONS.md` (2026-10-04).
 - Código: `app/metrics/context.py`, `app/metrics/registry.py`, `app/services/market_data.py`, `app/services/market_data_provider.py`, `app/services/cache.py`, `app/main.py`; `scripts/smoke_test.py` y `README.md` ajustados.
-- Commits: ver el log desde `4faf7bc`; los de código y tests son los que no llevan el prefijo `docs:`.
+- Commits: ver el log desde `2d28f34`; los de código y tests son los que no llevan el prefijo `docs:`.
 
 ### Tests
 
@@ -155,7 +155,7 @@ Las empresas de `concentration.holdings` con sus niveles de sobre-exposición (e
 ### Location
 
 - `app/narration/concentration.py` (filtro y atajo), `app/services/llm.py` (contexto), `app/types.py` (`prompt_too_long` en `NarrationError`). Decisión: `docs/DECISIONS.md` (2026-10-04).
-- Commits: `60544e8` (filtro), `dd38d54` (contexto), `3fefb1e` (tests).
+- Commits: `cf72bab` (filtro), `a5f74ce` (contexto), `a200980` (tests).
 
 ### Tests
 
@@ -203,7 +203,7 @@ El sector y el P/E de cada holding (`get_company_profile`) y las filas ponderada
 ### Location
 
 - `app/services/market_data.py` (fallback y aviso), `app/types.py` (constantes y docstrings), `app/services/market_data_provider.py` (usa `UNKNOWN_SECTOR`), `app/metrics/concentration.py`, `app/metrics/sector_exposure.py`, `app/metrics/context.py` (`_weight_by_exposure`).
-- Commits: `9fbddb1` (aviso y `Unavailable`), `545061d` (placeholders fuera de los niveles), `11a479f` (sector real entre ETFs).
+- Commits: `7b045b0` (aviso y `Unavailable`), `c3e1105` (placeholders fuera de los niveles), `c946da8` (sector real entre ETFs).
 
 ### Tests
 
@@ -244,7 +244,7 @@ El archivo subido a `POST /analyze`, leído por `parse_portfolio`.
 
 ### Location
 
-`app/parser/portfolio_parser.py`, `tests/test_portfolio_parser.py`. Commit `9a4112c`.
+`app/parser/portfolio_parser.py`, `tests/test_portfolio_parser.py`. Commit `cfda295`.
 
 ### Tests
 
@@ -283,7 +283,7 @@ La misma respuesta de `/analyze` que antes. Cambia el comportamiento del servido
 
 ### Location
 
-`app/main.py`, `app/services/cache.py`, `tests/test_cache.py`, `scripts/smoke_test.py`. Commits `26435b5` (código y test) y `e1a404c` (smoke test).
+`app/main.py`, `app/services/cache.py`, `tests/test_cache.py`, `scripts/smoke_test.py`. Commits `e1321fb` (código y test) y `b97e21a` (smoke test).
 
 ### Tests
 

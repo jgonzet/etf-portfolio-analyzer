@@ -22,7 +22,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Leaving `build_context` on the event loop — fine for one local user, but `/health` and every other request wait during a cold run (#8, #28).
 - Locking reads too — a single-key dict lookup is atomic, so it only adds waiting.
 - De-duplicating concurrent fetches of the same cold ETF — nothing is corrupted, only repeated work; not worth the extra code now.
-**Source:** #34; commits `26435b5`, `e1a404c`.
+**Source:** #34; commits `e1321fb`, `b97e21a`.
 
 ## An upload with an unusable quantity is rejected with a 400, never corrected
 **Date:** 2026-10-04
@@ -32,7 +32,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Accepting a negative quantity as is — the analysis doesn't model short positions, so exposure numbers would be wrong with no sign of it.
 - Accepting a blank quantity as `NaN` — it flows through the calculations and fails when the response is serialized.
 **Why:** Short positions, if ever wanted, are a separate feature with their own decision.
-**Source:** #35; commit `9a4112c`.
+**Source:** #35; commit `cfda295`.
 
 ## A failed sector lookup gets its own sector, `Unavailable`, and neither placeholder counts as a sector
 **Date:** 2026-10-04
@@ -43,7 +43,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Only the label, with no issue — the failure would stay silent in `data_status`, which #29 set out to end.
 - Caching `Unavailable` — one transient failure would hide the real sector until the TTL expires.
 - Dividing the fair share by the classified total only — it changes the numbers more than the issue needs.
-**Source:** #30; commits `9fbddb1`, `545061d`, `11a479f`; measured effect and the multi-ETF sector rule in `docs/PROGRESS.md` 2026-10-04.
+**Source:** #30; commits `7b045b0`, `c3e1105`, `c946da8`; measured effect and the multi-ETF sector rule in `docs/PROGRESS.md` 2026-10-04.
 
 ## The concentration narration sends only flagged holdings, and the model's context window is sized to each prompt
 **Date:** 2026-10-04
@@ -54,7 +54,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Measuring after the call and retrying on truncation — exact, but a wasted call under a 30 s timeout; kept only as a log warning.
 - Asking the model about an empty list — it invented flagged companies, so Python gives that answer.
 - Ollama's default context — depends on the machine's VRAM and changes at deploy (#8, #13).
-**Source:** #32; commits `60544e8`, `dd38d54`, `3fefb1e`; measurements and logic in `docs/PROGRESS.md` 2026-10-04.
+**Source:** #32; commits `cf72bab`, `a5f74ce`, `a200980`; measurements and logic in `docs/PROGRESS.md` 2026-10-04.
 
 ## `/analyze` reports degraded data as a `data_status` plus a list of `issues`, always present
 **Date:** 2026-10-04
@@ -74,7 +74,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Leaving error strings in Spanish, mixed with English elsewhere — the user wants English errors and it clashed with the English code and README.
 - Translating the prompts too — their language instructs the model about its answer, it isn't a backend message.
 **Why:** The frontend still shows Spanish text; it will be rebuilt (#16) and the UI language is in the watch list (#36).
-**Source:** #31 (stages 2 and 3); commit `2c8895b`.
+**Source:** #31 (stages 2 and 3); commit `5601011`.
 
 ## The runs log keeps the commit and a dirty flag, not the diff or the untracked file names
 **Date:** 2026-10-03
@@ -82,7 +82,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 **Rejected:**
 - Keeping the diff — the stored prompt covers a prompt-only change, and the diff copies tracked files' text into a plain file (a pasted key would reach `runs.jsonl`).
 - A smarter diff that skips sensitive files — it needs a list of what is sensitive, more code than the feature it protects.
-**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 5 (J); commit `c03ac84`; supersedes part of the two 2026-10-01 runs-log entries.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 5 (J); commit `100c071`; supersedes part of the two 2026-10-01 runs-log entries.
 
 ## Narration previews run at two sizes: small branch-exercising fixtures and a full capture
 **Date:** 2026-10-03
@@ -91,7 +91,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Previewing only on captures — one real portfolio can't be relied on to contain every branch (e.g. "high" portfolio-wide vs "moderate" but "high" in its sector).
 - Keeping only the fixtures — they hid the #32 truncation: ~900 tokens in the fixture, ~10k sent by `/analyze`.
 **Why:** Replacing the real-data fixtures with synthetic ones is not decided here; it is #24.
-**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 6 (L); commit `6f785cd`; see #24, #32.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 6 (L); commit `1d4f0c7`; see #24, #32.
 
 ## expense_ratio removed: no consumer, so no metric
 **Date:** 2026-10-03
@@ -99,16 +99,16 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 **Rejected:**
 - Keeping it "for the dashboard table" (2026-09 choice) — never narrated and unused by the current and rebuilt (#16) frontend; it cost a metric, a fetch and a cache file.
 **Why:** If a consumer appears, rebuild it from `Annual Report Expense Ratio` in yfinance's `fund_operations`.
-**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 3 (D); commit `2a1983d`.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 3 (D); commit `a666b57`.
 
 ## Valuation reduced to P/E only: P/B, P/S, P/CF, the per-ETF list and the spread are removed
 **Date:** 2026-10-03
-**Chose:** `valuation` keeps only P/E (`portfolio_weighted` as `{"pe": ...}`, `pe_distribution`, `pe_extremes`); `pb`/`ps`/`pcf`, `by_etf` and `spread` are removed from the metric, the types and `fetch_equity_holdings`. The obsolete prompt line about them was dropped later (`1e5d67c`).
+**Chose:** `valuation` keeps only P/E (`portfolio_weighted` as `{"pe": ...}`, `pe_distribution`, `pe_extremes`); `pb`/`ps`/`pcf`, `by_etf` and `spread` are removed from the metric, the types and `fetch_equity_holdings`. The obsolete prompt line about them was dropped later (`bb24063`).
 **Rejected:**
 - Keeping them "in case narration extends to them" (2026-09-17 choice) — nothing read them in two weeks, and re-adding is a small change.
 - Removing `portfolio_weighted` too — the prompt reads its P/E, so the model's input would change.
 **Why:** Decided once the question was "will the rebuilt frontend (#16) show them?": no.
-**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 3 (C); commits `fa43d23`, `1e5d67c`; side effect (weighted P/E 21.39 → 21.14) in `docs/PROGRESS.md` 2026-10-03.
+**Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 3 (C); commits `2fd6848`, `bb24063`; side effect (weighted P/E 21.39 → 21.14) in `docs/PROGRESS.md` 2026-10-03.
 
 ## PROGRESS.md keeps only the most recent entries; older ones move to an archive file
 **Date:** 2026-10-02
@@ -187,7 +187,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Narrating all four ratios — the same cheap/expensive verdict once per ratio is redundant.
 - Dropping `pb`/`ps`/`pcf`/`spread` from the response — kept then, in case narration extended to them.
 **Why:** The company-level median resists a few very expensive companies; the gap with the ETF-level weighted P/E is informative.
-**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commits `fe7b3e8`, `70d2f9e`); `docs/INSIGHTS.md` §5.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commits `d765102`, `dfe9485`); `docs/INSIGHTS.md` §5.
 **Superseded 2026-10-03 (in part):** `pb`/`ps`/`pcf`, `by_etf` and `spread` were removed; see "Valuation reduced to P/E only".
 
 ## Asset class rankings replaced by top-5 + rest breakdowns
@@ -195,7 +195,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 **Chose:** Replace `bond_ranking`/`cash_ranking`/`preferred_ranking` with `*_breakdown`: a top-5 by dollar amount plus one aggregated "rest" entry, each with amount and % share.
 **Rejected:**
 - Keeping the rankings next to the breakdowns — the breakdowns strictly supersede them, so the old fields would be dead data.
-**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commit `2b5bc2c`); `docs/INSIGHTS.md` §4.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commit `df06e17`); `docs/INSIGHTS.md` §4.
 
 ## Holding concentration rebuilt as a fair-share overweight level, replacing the fixed threshold_pct
 **Date:** 2026-09-17
@@ -203,7 +203,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 **Rejected:**
 - A fixed percentage threshold — it flags a deliberately concentrated small portfolio just for being small, whatever its number of holdings.
 **Why:** Relative to fair share it scales from 5 to 500 holdings; reused for sectors (2026-09-18).
-**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commit `ff29dd7`); `docs/INSIGHTS.md` §3.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-17 (commit `270b44a`); `docs/INSIGHTS.md` §3.
 
 ## Sector concentration rebuilt as a fair-share level; the hardcoded 11-sector reference list lives in sector_exposure.py, not the yfinance-isolation layer
 **Date:** 2026-09-18
@@ -221,7 +221,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 **Rejected:**
 - Pairwise ETF-vs-ETF comparison, or a score built from pairs — it misses overlap spread thin across many ETFs.
 - Averaging the per-ETF numbers — "if this ETF were sold" doesn't add up across ETFs; a plain % of dollars in shared companies does.
-**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-18 (commit `ebbd7d4`); `docs/INSIGHTS.md` §2.
+**Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-18 (commit `2cbcaae`); `docs/INSIGHTS.md` §2.
 
 ## Centralize per-ETF market data fetch in build_context instead of inside each metric's compute()
 **Date:** 2026-09-16

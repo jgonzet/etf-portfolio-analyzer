@@ -46,7 +46,7 @@ Layers: `context.py` → `market_data.py` → `cache.py` (disk) and
   classes, equity holdings, fund operations). Gain: roughly 100 lines, and #29
   (report stale cache served) becomes a change in one place instead of five.
   Risk: low, `tests/test_market_data.py` pins the behavior. Decision: DONE
-  2026-10-03 (commit `ece74ca`). Correction: those tests covered only two of
+  2026-10-03 (commit `37b2d7d`). Correction: those tests covered only two of
   the five getters, so tests for the other three were added first. Applied to
   the four identical getters; `get_company_profile` was left out on purpose
   (it differs, see #30). Verified by comparing old and new output on real
@@ -132,19 +132,19 @@ isolated from each other. Most of the weight is data computed for later use.
   lines in `valuation.py`, types, tests. Cost: reverses the 2026-09-17 decision
   to keep them "in case"; needs a new DECISIONS entry. Open question: will #16
   (the frontend rebuild) want them? Decision: DONE 2026-10-03 (commit
-  `fa43d23`; new DECISIONS entry). The user said #16 will not show them.
+  `2fd6848`; new DECISIONS entry). The user said #16 will not show them.
   Not removed: `portfolio_weighted.pe` (the prompt reads it), so `by_etf`
   went but the per-ETF computation stays inside the metric. Found on the way:
   `Price/Cashflow = 0.0` made two ETFs of the local portfolio drop out of
   valuation silently (see PROGRESS 2026-10-03). The stale
   "pb/ps/pcf" line at the end of the valuation prompt was removed afterwards
-  (commit `1e5d67c`). Left for later: the `docs/INSIGHTS.md` §5 text (candidate
+  (commit `bb24063`). Left for later: the `docs/INSIGHTS.md` §5 text (candidate
   O).
 - **[DONE] D. `expense_ratio` is not narrated** ("kept for the dashboard table").
   It costs a full metric, a fetch per ETF, a cache file, a provider function,
   types and a test file. Stage 5 answered the question this depended on:
   nothing consumes it today. What remains is a product call: will #16 show
-  the annual cost? Decision: DONE 2026-10-03 (commit `2a1983d`; new
+  the annual cost? Decision: DONE 2026-10-03 (commit `a666b57`; new
   DECISIONS entry). The user said no. Removed together with its fetch, cache
   file, types, tests and README mentions; real output verified identical
   apart from the removed key.
@@ -153,7 +153,7 @@ isolated from each other. Most of the weight is data computed for later use.
   `MetricContext` and `build_context`. Note: three test files build a context
   with that key (`test_metrics_sector_exposure.py`, `test_metrics_expense_ratio.py`,
   `test_metrics_registry.py`) and `test_metrics_context.py:322` asserts it, so
-  those tests change too. Decision: DONE 2026-10-03 (commit `4d56a9b`).
+  those tests change too. Decision: DONE 2026-10-03 (commit `d3f42c3`).
   Re-checked that nothing reads it (the `"portfolio"` key in
   `asset_class.py` is that metric's own result, not the context); real
   output identical before and after.
@@ -164,7 +164,7 @@ isolated from each other. Most of the weight is data computed for later use.
   do the same ratio-to-label step with different thresholds. One helper taking
   the thresholds. Small gain. Related: sector thresholds are named constants
   but concentration's `2`/`3` are inline literals, which works against #15
-  (tuning the multipliers). Decision: DONE 2026-10-03 (commit `bdf22a1`).
+  (tuning the multipliers). Decision: DONE 2026-10-03 (commit `16db15f`).
   One `overweight_level(exposure, fair_share, moderate, high)` in the new
   `app/metrics/levels.py` (nothing existing fit: `context.py` is data input);
   concentration's 2/3 are now `HOLDING_*_MULTIPLIER` constants. The net line
@@ -242,7 +242,7 @@ or what goes into it is parked for the per-insight refinement issues (#18,
   the preview script need them. Keep the field in the log and drop it from the
   response. Reversed part of the decision of 2026-10-01 ("available to any
   consumer"); also related to #26 (privacy).
-  Decision: DONE 2026-10-02 (commit b838dcb; note added to DECISIONS.md).
+  Decision: DONE 2026-10-02 (commit 4102279; note added to DECISIONS.md).
   Verified first that the runs log reads the prompt from memory, not from
   the HTTP response.
 
@@ -293,7 +293,7 @@ is not to be fixed or raised again. Kept here only because it explains why the
 UI consumes almost nothing.
 - `app.js:186` calls `renderAnalysis(data.analysis)`, but the 2026-09-26
   narration rebuild replaced `analysis` with `narration` in the response
-  (commit `659957b`); `app.js` was last touched on 2026-08-31. `analysis` is
+  (commit `8b35700`); `app.js` was last touched on 2026-08-31. `analysis` is
   `undefined`, so `renderAnalysis` throws on `analysis.available`, the `catch`
   shows "No se pudo contactar la API: ..." and `results.hidden` is never
   cleared. Found by reading the code; not reproduced in a browser.
@@ -317,7 +317,7 @@ UI consumes almost nothing.
   untracked-files decision of 2026-10-01. Cost: a dirty run could no longer be
   reproduced exactly. Leaning towards keeping it as is unless it hurts; it was
   built recently for a stated purpose. Decision: DONE 2026-10-03 (commit
-  `c03ac84`; new DECISIONS entry that supersedes part of the two 2026-10-01 ones).
+  `100c071`; new DECISIONS entry that supersedes part of the two 2026-10-01 ones).
   Why it existed: to tie each answer to the exact code that produced it while
   prompts are tried without committing each attempt. Cut because the prompt
   text is already stored in each line and the diff could copy secrets from
@@ -406,12 +406,12 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   must be synthetic or anonymized, and these are trimmed real data (see #24):
   the long-term form of the small inputs is synthetic ones that can be
   committed and exist on a fresh clone. Decision: DONE 2026-10-03
-  (commit `6f785cd`, new DECISIONS entry): `preview_narration.py --capture` builds
+  (commit `1d4f0c7`, new DECISIONS entry): `preview_narration.py --capture` builds
   the prompt from a full `/analyze` response and prints its length; verified
   that it reproduces the 27,138 characters measured for #32. The synthetic
   replacement of the real-data fixtures and the choice of a toy portfolio for
   the repo were moved to #24 (user's call, 2026-10-03), together with the exact
-  commits to rewrite. The fixtures were already git-ignored (`ea421ce`).
+  commits to rewrite. The fixtures were already git-ignored (`69a565b`).
 - **[DONE] M. PROGRESS.md: archive the old entries, keep the last N.** The file was
   84 KB / 1,001 lines / 23 entries (its first 584 lines alone were about 36k
   tokens; the first read was truncated at the 25k-token cap and needed a second
@@ -441,7 +441,7 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
 - **[DONE] P. `capture_analyze.py` reuses `smoke_test.py`'s private helpers**
   (`_post_analyze`, `_wait_for_health`) and repeats its start-server /
   tear-down block (~20 lines). A small shared helper, or one script with a
-  flag. Small. Decision: DONE 2026-10-03 (commit `47cc36d`). No new file: the
+  flag. Small. Decision: DONE 2026-10-03 (commit `807eb88`). No new file: the
   helpers became public in `smoke_test.py` (`wait_for_health`, `post_analyze`)
   and the start/stop block is one `running_server()` context manager used by
   both scripts. Each script keeps its own behavior (the smoke test redirects
@@ -457,7 +457,7 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   five `type:` labels in them matched GitHub, so nothing was drifting yet, but
   they are the file copy of the label list that DECISIONS 2026-09-29 rejects.
   Whether any issue was ever created from the web form cannot be known
-  (GitHub doesn't record it). The files stay in git history (`f594d15`).
+  (GitHub doesn't record it). The files stay in git history (`b1ef068`).
 - **[DONE] R. `.gitignore`: 232 lines, about 100 real rules**, almost all from the
   generic Python template (Django, Celery, Scrapy, Marimo, Streamlit, PyPI...).
   The project's own rules are the last ~10 lines. Trimming gains readability
@@ -481,7 +481,7 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   overlap (single-country ETFs), while `sample.csv` (VOO + QQQ) is the one that
   actually exercises overlap; the smoke checks don't assert an overlap value, so
   nothing fails, but the overlap path is no longer exercised with real shared
-  holdings by this script. Commit d00d0cd.
+  holdings by this script. Commit 5743d21.
 
 ### What stays
 - `ci.yml` (mypy + pytest on push/PR), small and doing its job.
@@ -579,7 +579,7 @@ no file in the repo lists the values, on purpose.
 
 Every cut candidate has a decision (`[DONE]`, `[KEPT]` or retracted): A, B (retracted), C, D, E, F, G, H, I, J, K, L, M, N, P, Q, R. The "things to verify" were triaged as follows:
 
-- **Resolved during the review:** the runs log possibly storing a secret (J), the issue templates (Q), the P/E fetch failure modes (documented in #29), the stale doc references in code and the Spanish backend error messages (commit `2c8895b`, DECISIONS 2026-10-03).
+- **Resolved during the review:** the runs log possibly storing a secret (J), the issue templates (Q), the P/E fetch failure modes (documented in #29), the stale doc references in code and the Spanish backend error messages (commit `5601011`, DECISIONS 2026-10-03).
 - **Added to existing issues:** #29 (`get_company_profile` differing, ETFs with empty holdings, raw exception text in responses, corrupt cache read as empty, `etf.info` read outside the `try`), #28 (no upload limits), #24 (the `pyproject.toml` placeholder description), #16 (candidate O: the `docs/INSIGHTS.md` clean-up waits for the frontend).
 - **New issues:** #34 (event loop blocked by `build_context` and cache not thread-safe), #35 (invalid uploads should get a clear 400), #36 (watch list of low-priority findings, open to new items).
 - **Not turned into anything:** `ipython` stays as a dev dependency (the user uses it).
