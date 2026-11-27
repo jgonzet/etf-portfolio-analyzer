@@ -4,6 +4,14 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## Real-portfolio fixtures removed from git history, which changed every commit hash
+**Date:** 2026-11-27
+**Chose:** Rewrite history with `git filter-repo` to drop the four `tests/fixtures/*_narration.py` files (trimmed captures of a real portfolio). Every commit hash changed, because GitHub's signed initial commit lost its signature: a hash from before 2026-11-27 in an old clone or an outside link no longer resolves. Hashes cited in the docs were updated in `d25d0fb`.
+**Rejected:**
+- Leaving them in history — they show approximate amounts of a real portfolio; the repo had been public for one day, with no forks.
+- Describing them as a made-up portfolio — the files and docs say they are real, so the claim wouldn't hold.
+**Source:** #24.
+
 ## Geographic exposure uses each company's country of domicile from yfinance
 **Date:** 2026-11-02
 **Chose:** The geographic insight groups holdings by the company's `country` (domicile) from the same `.info` call as the sector, over the top-10 holdings only. The top-10 limit is a documented limitation, not an issue.
