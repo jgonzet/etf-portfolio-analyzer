@@ -1,7 +1,7 @@
 [project]
 name = "etf-portfolio-analyzer"
 version = "0.1.0"
-description = "Add your description here"
+description = "Analyzes the real exposure of an ETF portfolio by looking inside each ETF, with LLM-written narrations"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
