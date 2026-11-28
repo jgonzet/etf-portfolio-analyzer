@@ -4,6 +4,15 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## The sample portfolio is a 1,000 USD, 16-ETF portfolio that exercises every analysis
+**Date:** 2026-11-27
+**Chose:** `data/sample.csv` holds about 1,000 USD in 16 ETFs: an S&P 500 ETF, QQQ and 14 single-country ETFs. It is the only sample: the README example, the smoke test's fallback, and what a fresh clone can run.
+**Rejected:**
+- Keeping VOO + QQQ — it shows overlap and little else (no flagged sectors or companies).
+- Only the S&P 500 and single-country ETFs, without QQQ — they share almost no companies, so overlap was 0%.
+- A second sample file next to the old one — two samples to keep in step.
+**Source:** #41; commit `532b2e3`.
+
 ## Real-portfolio fixtures removed from git history, which changed every commit hash
 **Date:** 2026-11-27
 **Chose:** Rewrite history with `git filter-repo` to drop the four `tests/fixtures/*_narration.py` files (trimmed captures of a real portfolio). Every commit hash changed, because GitHub's signed initial commit lost its signature: a hash from before 2026-11-27 in an old clone or an outside link no longer resolves. Hashes cited in the docs were updated in `d25d0fb`.
@@ -100,6 +109,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Keeping only the fixtures — they hid the #32 truncation: ~900 tokens in the fixture, ~10k sent by `/analyze`.
 **Why:** Replacing the real-data fixtures with synthetic ones is not decided here; it is #24.
 **Source:** `docs/SLIMMING_REVIEW_PLAN.md` stage 6 (L); commit `1d4f0c7`; see #24, #32.
+**Refined 2026-11-27:** #24 is closed; synthetic fixtures are now #41.
 
 ## expense_ratio removed: no consumer, so no metric
 **Date:** 2026-10-03
@@ -160,6 +170,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Committing the full captures — a bigger exposure of a real portfolio than the trimmed fixtures.
 **Why:** The fixtures already in the repo are a known exposure of real portfolio data, tracked as #24.
 **Source:** `docs/PROGRESS_ARCHIVE.md` 2026-09-26 (first preview script) and 2026-10-01 (capture script).
+**Resolved 2026-11-27:** the real-data fixtures were removed from git history (#24); they stay local only.
 
 ## Issues classified on two dimensions — `type:` labels and phase milestones — with the value lists living in GitHub
 **Date:** 2026-09-29

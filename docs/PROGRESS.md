@@ -2,14 +2,15 @@
 
 ## Next
 
-1. #41 — Add a synthetic toy portfolio and fixtures for trying the app (the repo is public and linked from a CV)
-2. #37 — Add country to the company profile and handle missing values
-3. #38 — Compute the geographic exposure metric (defines the data #16 will draw)
-4. #16 — Update the frontend to render the closed insight data and visualizations
-5. #39 — Narrate geographic exposure
-6. #40 — Second refinement pass: geographic exposure prompt
+1. #41 — Add synthetic narration fixtures built on the sample portfolio (short; a way back into the code)
+2. #42 — Generate the narrations in English
+3. #37 — Add country to the company profile and handle missing values (needed by #38)
+4. #38 — Compute the geographic exposure metric (defines the data #16 will draw)
+5. #16 — Update the frontend to render the closed insight data and visualizations (the page on GitHub shows an error today)
+6. #39 — Narrate geographic exposure
+7. #40 — Second refinement pass: geographic exposure prompt
 
-Synced at: a7520d2
+Synced at: 08a21f9
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
@@ -295,3 +296,55 @@ La misma respuesta de `/analyze` que antes. Cambia el comportamiento del servido
 ### Issues
 
 - Cerrado por esta unidad: #34.
+
+## 2026-11-27 — Repo listo para ser público: historial sin datos reales, portafolio de ejemplo y README reescrito (#24)
+
+### Purpose
+
+Dejar el repo en condiciones de que lo evalúe alguien de afuera (quedó público y linkeado desde un CV): sin montos reales en el historial de git, con un portafolio que cualquiera pueda correr después de clonar, y con un README que cuente todo lo que hace la app.
+
+### Input
+
+El checklist de la revisión de publicación del 2026-11-27 y el repo recién pasado a público.
+
+### Output
+
+- Historial de git reescrito sin los cuatro fixtures `tests/fixtures/*_narration.py` (recortes con montos reales), y `main` subido con push forzado. Cambiaron todos los hashes; los citados en los docs (87) y en los issues (22) se reemplazaron por los nuevos.
+- `data/sample.csv` nuevo: unos 1000 USD en 16 ETFs (un ETF del S&P 500, QQQ y 14 ETFs de un solo país). Reemplaza al anterior (VOO + QQQ).
+- El portafolio local se llama `data/local_portfolio.csv` (su captura, `data/captures/local_portfolio.json`) y los scripts apuntan ahí. Las notas de docs e issues ya no usan el nombre de archivo anterior.
+- README reescrito: qué problema resuelve, los cinco análisis, un ejemplo real corrido con `data/sample.csv`, cómo funciona (con diagrama), cómo correrlo, limitaciones con números, desarrollo, documentación y licencia ("All rights reserved").
+- `.gitignore` suma `app/static/dev/` (copia de una captura real que usa el modo dev del frontend) y `.env.secrets`.
+
+### Logic
+
+1. Respaldo completo de la carpeta; `git filter-repo --invert-paths` sobre los cuatro fixtures; verificación contra el respaldo; push con `--force-with-lease` sobre el hash que tenía GitHub.
+2. Los hashes viejos se tradujeron con la tabla que deja `git filter-repo` (`.git/filter-repo/commit-map`), por script, en los docs y en los textos de los issues.
+3. Los montos del portafolio de ejemplo se calcularon con precios de yfinance del 2026-11-27 y se corrió con `scripts/capture_analyze.py`; esa captura es la fuente de los números del ejemplo del README.
+
+### Important assumptions
+
+- La reescritura y lo que implica para los hashes: `docs/DECISIONS.md`, "Real-portfolio fixtures removed from git history, which changed every commit hash".
+- Cambió toda la cadena de hashes, no solo desde el primer fixture: el commit inicial lo creó GitHub firmado, y `git filter-repo` descarta las firmas.
+- QQQ está en `data/sample.csv` para que haya superposición con el ETF del S&P 500: los ETFs de un solo país casi no comparten empresas.
+- Las citas de narraciones del README son traducciones del español y lo dicen (#42).
+- En la corrida de ejemplo, las 10 principales holdings de cada ETF cubren el 47% del dinero. Los porcentajes por sector se calculan sobre esa parte cubierta; la superposición y el peso de cada empresa, sobre el total.
+- Errores del modelo vistos en esa corrida, citados en el README: la narración de concentración le atribuye a Tecnología el 21,95% que es el peso de Apple dentro del sector, y la de valuación llama a Tesla (0,94%) "el peso principal del portafolio".
+- La página web commiteada lee `analysis`, campo que la API ya no devuelve, y muestra un error en lugar de los resultados. El README lo dice (#16); no se tocó.
+- `docs/INSIGHTS.md` todavía documenta `expense_ratio`, eliminado el 2026-10-03.
+
+### Location
+
+- `data/sample.csv`, `scripts/capture_analyze.py`, `scripts/smoke_test.py`, `README.md`, `.gitignore`, `docs/DECISIONS.md`.
+- Commits: `cd58912` (scripts) y `532b2e3` (portafolio de ejemplo); los de documentación, de `d25d0fb` a `08a21f9`.
+
+### Tests
+
+- Reescritura verificada contra el respaldo: de los 166 commits, 152 tienen exactamente el mismo contenido y 14 difieren solo en que les faltan los fixtures. Autores, fechas y mensajes coinciden, salvo los hashes citados. Los archivos locales (datos reales y trabajo sin commitear) coinciden por checksum.
+- 209 tests verdes y `uv run mypy` sin errores, también con la red cortada y Ollama apagado.
+- `scripts/smoke_test.py` de punta a punta con el portafolio local, después de la reescritura: OK.
+- Comandos del README probados tal como están escritos: `curl` con `data/sample.csv` (`data_status: ok`, las 5 narraciones disponibles) y un CSV con cantidad negativa (400 con el número de línea).
+
+### Issues
+
+- Cerrado por esta unidad: #24.
+- Creados: #41 (portafolio de ejemplo y fixtures sintéticos; el portafolio ya quedó, faltan los fixtures) y #42 (narraciones en inglés).

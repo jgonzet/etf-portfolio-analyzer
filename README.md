@@ -18,7 +18,7 @@ It is not investment advice, and it does not recommend specific tickers or ETFs:
 
 ## Example
 
-`data/sample.csv` is a made-up portfolio of about 1,000 USD in 16 ETFs: an S&P 500 ETF (SPYM, 35%), the Nasdaq 100 (QQQ, 10%) and 14 single-country ETFs (Canada, India, Korea, Japan and others). It was run on 2026-11-27 with `llama3.1` on Ollama (RTX 4080 Laptop GPU, 12 GB); the whole request took about 18 seconds with the market data already cached.
+`data/sample.csv` is a sample portfolio of about 1,000 USD in 16 ETFs: an S&P 500 ETF (SPYM, 35%), the Nasdaq 100 (QQQ, 10%) and 14 single-country ETFs (Canada, India, Korea, Japan and others). It was run on 2026-11-27 with `llama3.1` on Ollama (RTX 4080 Laptop GPU, 12 GB); the whole request took about 18 seconds with the market data already cached.
 
 What the analyses found:
 
