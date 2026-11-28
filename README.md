@@ -28,17 +28,17 @@ What the analyses found:
 - **Asset class**: 99.7% stocks, 0.3% cash, no bonds.
 - **Valuation**: weighted P/E of 21.3, median of 18.2 across the 130 companies with a P/E.
 
-The narration of the overlap, as the model wrote it:
+The narration of the overlap (the model writes in Spanish; translated here):
 
-> 1. El nivel general de superposición del portafolio es 14,44% de la plata total está en empresas repetidas en 2 o más ETFs.
+> 1. The portfolio's overall overlap is 14.44%: that share of the total money is in companies repeated in 2 or more ETFs.
 >
-> 2. Los ETFs que tienen una superposición por encima del promedio del portafolio son QQQ con un 35,69% retenido si se vendiera.
+> 2. The ETF with overlap above the portfolio average is QQQ, with 35.69% retained if it were sold.
 
-The narrations are not flawless. The one about concentration says:
+The narrations are not flawless. The one about concentration says (translated):
 
-> Además, esta sobre-exposición viene acompañada de una fuerte concentración en el sector Tecnología (21,95% del portafolio) [...]
+> On top of that, this overexposure comes with a strong concentration in the Technology sector (21.95% of the portfolio) [...]
 
-21.95% is Apple's share of the Technology sector, not Technology's share of the portfolio (33.65%). In the same run, the valuation narration calls Tesla "el peso principal del portafolio", when it is 0.94%. The numbers come from Python and are right; the model sometimes puts the wrong label on one of them (see "Known limitations").
+21.95% is Apple's share of the Technology sector, not Technology's share of the portfolio (33.65%). In the same run, the valuation narration calls Tesla the largest weight in the portfolio, when it is 0.94%. The numbers come from Python and are right; the model sometimes puts the wrong label on one of them (see "Known limitations").
 
 ## How it works
 
@@ -133,7 +133,7 @@ The exact shape of each field, and the reasoning behind each analysis: `docs/INS
 - `yfinance` is an unofficial client of Yahoo Finance: lookups can fail or change without notice, and some non-US symbols have no data. Failures are reported in `issues`, never dropped silently.
 - Companies with no sector in Yahoo Finance (`Unknown`), or whose lookup failed (`Unavailable`), are listed under those names but never flagged as overweight.
 - The narrations are written by a small local model and can mislabel a number or state something the data does not support (see "Example"). Each prompt has been checked by hand on a few portfolios, not measured systematically; refining them is #18 to #20, #23 and #25.
-- Narrations are in Spanish; the rest of the response is in English.
+- Narrations are in Spanish; the rest of the response is in English. Generating them in English is #42.
 - The five narrations run one after the other, each call waiting at most 30 seconds. With a cold model or a slow machine the request can take minutes (#33).
 - No short positions: a negative quantity is rejected, not modeled.
 - Single user, no authentication, meant to run locally.
