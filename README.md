@@ -22,6 +22,15 @@ uv run uvicorn app.main:app --reload
 
 Then open `http://localhost:8000` for the web UI, or call the API directly.
 
+### Tests
+
+```bash
+uv run pytest   # unit tests; market data and the LLM are mocked, no network needed
+uv run mypy     # type check
+```
+
+CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml`).
+
 ### Frontend
 
 A minimal static frontend (plain HTML/CSS/JS, no framework) is served by the same FastAPI app at `/`, with assets under `/static`. It offers two ways to submit a portfolio, both hitting `POST /analyze`:
@@ -82,6 +91,7 @@ Docker: the cache directory inside the container is ephemeral. Mount a volume at
 
 ## Data pipeline
 
+```text
 CSV
   → parse_portfolio()
 list[Position]: {"ticker": str, "quantity": float}
@@ -107,3 +117,4 @@ AnalyzeResponse: {sectors, missing_sectors, overlap, overlap_by_etf, concentrati
   metrics_status, narration}
   (exact shape of each field, including narration/visualization direction and a
    draft prompt for each: docs/INSIGHTS.md)
+```
