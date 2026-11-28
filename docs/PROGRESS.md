@@ -10,7 +10,7 @@
 6. #39 — Narrate geographic exposure
 7. #40 — Second refinement pass: geographic exposure prompt
 
-Synced at: 4f721d6
+Synced at: 4d0a543
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
