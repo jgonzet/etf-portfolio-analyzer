@@ -472,8 +472,7 @@ Read on 2026-10-02: the three scripts, `ci.yml`, `Dockerfile`, `pyproject.toml`,
   Streamlit (including `.streamlit/secrets.toml`), tox/nox, Redis dumps.
 
 ### Done in this stage
-- **Smoke test now uploads the richer portfolio** (`data/Portfolio Thunderhound
-  - Portafolio.csv`, 15 single-country ETFs, ~150 holdings) when it exists on
+- **Smoke test now uploads the richer portfolio** (`data/local_portfolio.csv`, 15 single-country ETFs, ~150 holdings) when it exists on
   the machine, and falls back to `data/sample.csv` otherwise (it is git-ignored,
   so a fresh clone doesn't have it). Request timeout raised from 120 s to 300 s
   because a cold-cache run on ~150 holdings may exceed 120 s (not measured:

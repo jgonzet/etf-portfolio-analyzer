@@ -162,7 +162,7 @@ Las empresas de `concentration.holdings` con sus niveles de sobre-exposición (e
 
 - 193 tests verdes (eran 170) y `uv run mypy app/` sin errores. Tests nuevos en `tests/test_narration.py` (pasos y límites del `num_ctx`, `prompt_too_long`, variables de entorno y sus valores inválidos, aviso de truncado) y `tests/test_narration_concentration.py` (filtro por eje, orden, entrada sin modificar, atajo sin modelo, sin datos, y un portafolio grande que entra en el contexto base).
 - Tres roturas provocadas a propósito (sacar el filtro, sacar `num_ctx`, desactivar el aviso) fueron detectadas por los tests.
-- Con Ollama real: la captura de Thunderhound, el fixture chico, el peor caso con las 150 empresas marcadas (26.554 caracteres, ~10,5k tokens: narró completo en ~7 s con contexto de 16384, 100% en GPU) y `scripts/smoke_test.py` de punta a punta, sin narraciones caídas.
+- Con Ollama real: la captura del portafolio local, el fixture chico, el peor caso con las 150 empresas marcadas (26.554 caracteres, ~10,5k tokens: narró completo en ~7 s con contexto de 16384, 100% en GPU) y `scripts/smoke_test.py` de punta a punta, sin narraciones caídas.
 
 ### Issues
 
@@ -198,7 +198,7 @@ El sector y el P/E de cada holding (`get_company_profile`) y las filas ponderada
 
 - El reparto justo de `sector_exposure` usa el total completo (con lo desconocido) y no solo lo clasificado: cambia menos el comportamiento actual. Detalle en `docs/DECISIONS.md` (2026-10-04).
 - Una fila con placeholder que igual queda marcada por su peso en el portafolio muestra un `pct_of_sector` calculado sobre el grupo del placeholder; es engañoso y se acepta por ahora. Cómo narrar la parte sin sector queda para el refinamiento del prompt (#20, comentario del 2026-10-04).
-- En la captura de Thunderhound el único cambio real es el de las dos filas coreanas (`high` → `normal`); en `sectors` ningún nivel cambió (`Unknown` era 10,55% y ya salía `normal`; solo ocupaba un lugar en el reparto).
+- En la captura del portafolio local el único cambio real es el de las dos filas coreanas (`high` → `normal`); en `sectors` ningún nivel cambió (`Unknown` era 10,55% y ya salía `normal`; solo ocupaba un lugar en el reparto).
 - No cubierto: un `.info` de yfinance que responde con datos raros en vez de fallar cae en `Unknown`, no en `Unavailable`. `sector_exposure` y `concentration` no avisan en su salida cuánto del portafolio no tiene sector; eso lo ve el prompt (#18, #20).
 
 ### Location
@@ -211,7 +211,7 @@ El sector y el P/E de cada holding (`get_company_profile`) y las filas ponderada
 - 202 tests verdes (eran 193) y `uv run mypy app/` sin errores. Cambiados dos de `tests/test_market_data.py` que asumían `Unknown` y sin aviso; nuevos: aviso por ETF, el fallo no se cachea, `Unknown` sí se cachea, nivel `normal` para ambos placeholders en `concentration` y `sector_exposure`, sector real entre ETFs (en los dos órdenes) y un aviso único por ETF en `_build_holdings`.
 - Los tests de `concentration`, `sector_exposure` y `_weight_by_exposure` fallan si se saca el cambio.
 - Con yfinance real y la red cortada (proxy muerto, datos de los ETFs simulados): dos empresas con `Unavailable`, un solo `dataset_omitted` y nada escrito en la caché. Una línea de log por empresa, sin traceback.
-- Comparación contra la captura real de Thunderhound, antes y después, para `concentration` y `sectors`. No se corrió `scripts/smoke_test.py` (necesita Yahoo y Ollama reales).
+- Comparación contra la captura real del portafolio local, antes y después, para `concentration` y `sectors`. No se corrió `scripts/smoke_test.py` (necesita Yahoo y Ollama reales).
 
 ### Issues
 

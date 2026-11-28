@@ -680,7 +680,7 @@ Arrancar la Fase 2 del proyecto (implementar la narración de cada insight, defi
 3. `app/narration/__init__.py` descubre cada archivo del paquete solo (mismo truco de `pkgutil` que ya usa `app/metrics/__init__.py`) — sumar el insight 2 es poner un archivo nuevo, sin tocar el resto.
 4. `app/narration/registry.py::run_narrations(enriched)` corre cada narrador registrado, uno por vez (secuencial, ver `docs/DECISIONS.md`) — si uno tira una excepción no capturada por `generate_narration`, esa entrada queda con `available: False` sin tumbar a los demás.
 5. `app/main.py` llama a `run_narrations(enriched)` una sola vez en vez de un narrador puntual.
-6. El prompt de `sector_exposure` (adaptado del borrador cerrado en `docs/INSIGHTS.md` §1) se validó a mano contra un fixture congelado armado con datos reales (`tests/fixtures/sector_exposure_narration.py`, capturado de una corrida real contra `data/Portfolio Thunderhound - Portafolio.csv`), usando un script de preview genérico y reusable para cualquier insight (`scripts/preview_narration.py <insight>`) que nunca pasa por el orquestador — así probar un insight no espera a que corran los demás.
+6. El prompt de `sector_exposure` (adaptado del borrador cerrado en `docs/INSIGHTS.md` §1) se validó a mano contra un fixture congelado armado con datos reales (`tests/fixtures/sector_exposure_narration.py`, capturado de una corrida real contra `data/local_portfolio.csv`), usando un script de preview genérico y reusable para cualquier insight (`scripts/preview_narration.py <insight>`) que nunca pasa por el orquestador — así probar un insight no espera a que corran los demás.
 
 ### Important assumptions
 
@@ -727,14 +727,14 @@ Segundo insight narrado de Fase 2 (después de sector_exposure): implementar la 
 1. `app/narration/overlap.py::build_prompt(enriched)` arma el texto del prompt adaptado del borrador cerrado en `docs/INSIGHTS.md` §2: el % general de superposición del portafolio, más la lista de ETFs marcados `above_portfolio_average: true` (ya viene ordenada de mayor a menor desde `app/metrics/overlap.py`).
 2. `shared_holdings` (el detalle holding-por-holding) queda fuera del prompt a propósito — es el dato que alimenta el gráfico, no la narración (dirección ya cerrada en INSIGHTS.md §2).
 3. `narrate(enriched)` corta camino devolviendo `registry.NO_DATA_ANALYSIS` si `enriched["overlap"]` no está, siguiendo la misma convención que `sector_exposure.py` — sin llamar a Ollama en ese caso.
-4. El prompt se validó a mano contra `tests/fixtures/overlap_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/Portfolio Thunderhound - Portafolio.csv` (el mismo portafolio de testing que ya se usaba para sector_exposure) — corriendo `scripts/preview_narration.py overlap` contra el Ollama local.
+4. El prompt se validó a mano contra `tests/fixtures/overlap_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/local_portfolio.csv` (el mismo portafolio de testing que ya se usaba para sector_exposure) — corriendo `scripts/preview_narration.py overlap` contra el Ollama local.
 5. `scripts/smoke_test.py` ahora chequea disponibilidad de narración (`available: True`) para `sector_exposure` y `overlap` en la misma corrida contra `/analyze`.
 
 ### Important assumptions
 
 - El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §2 — no se reescribió el contenido/criterio, solo se formatearon los datos reales en el texto. Es intencional para esta primera ronda (ver `## Next`); el ajuste de wording queda para una segunda vuelta.
-- El fixture congelado (`tests/fixtures/overlap_narration.py`) da 0% de superposición porque el portafolio de testing (Thunderhound) son puros ETFs de país único que no comparten holdings entre sí — un resultado real, no inventado, pero que solo ejercita la rama del prompt sin ningún ETF marcado por encima del promedio. La rama con un ETF sí marcado (ej. un portafolio VOO+QQQ) no quedó congelada en ningún fixture del repo.
-- `SPYM` (uno de los 15 tickers del CSV de Thunderhound) queda excluido upstream por `market_data_provider` (yfinance no tiene datos de holdings para ese ticker) — no llega nunca a esta métrica ni a la narración.
+- El fixture congelado (`tests/fixtures/overlap_narration.py`) da 0% de superposición porque el portafolio local de testing son puros ETFs de país único que no comparten holdings entre sí — un resultado real, no inventado, pero que solo ejercita la rama del prompt sin ningún ETF marcado por encima del promedio. La rama con un ETF sí marcado (ej. un portafolio VOO+QQQ) no quedó congelada en ningún fixture del repo.
+- `SPYM` (uno de los 15 tickers del CSV del portafolio local) queda excluido upstream por `market_data_provider` (yfinance no tiene datos de holdings para ese ticker) — no llega nunca a esta métrica ni a la narración.
 
 ### Location
 
@@ -771,14 +771,14 @@ Tercer insight narrado de Fase 2 (después de sector_exposure y overlap): implem
 
 1. `app/narration/concentration.py::build_prompt(enriched)` arma el texto del prompt adaptado del borrador cerrado en `docs/INSIGHTS.md` §3: cada holding con sector, exposición USD, % del portafolio, % del sector, `etf_count` y ambos niveles de sobre-exposición ya calculados.
 2. `narrate(enriched)` corta camino devolviendo `registry.NO_DATA_ANALYSIS` si `enriched["concentration"]["holdings"]` está vacío o ausente, misma convención que `sector_exposure.py`/`overlap.py` — sin llamar a Ollama en ese caso.
-3. El prompt se validó a mano contra `tests/fixtures/concentration_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/Portfolio Thunderhound - Portafolio.csv` (el mismo portafolio ya usado para sector_exposure y overlap) — corriendo `scripts/preview_narration.py concentration` contra el Ollama local.
+3. El prompt se validó a mano contra `tests/fixtures/concentration_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/local_portfolio.csv` (el mismo portafolio ya usado para sector_exposure y overlap) — corriendo `scripts/preview_narration.py concentration` contra el Ollama local.
 4. `scripts/smoke_test.py` ahora chequea disponibilidad de narración (`available: True`) para `sector_exposure`, `overlap` y `concentration` en la misma corrida contra `/analyze`.
 
 ### Important assumptions
 
 - El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §3 — no se reescribió el contenido/criterio, solo se formatearon los datos reales en el texto. Es intencional para esta primera ronda (ver `## Next`); el ajuste de wording queda para una segunda vuelta.
-- El fixture congelado (`tests/fixtures/concentration_narration.py`) trae 5 holdings reales de Thunderhound, recortados a mano de los 150 que devuelve esa corrida completa, eligiendo filas que ejerciten las tres ramas del prompt: dos `"high"` (NVDA, AAPL) para probar la priorización entre varias, una `"moderate"`/sector `"high"` (AMZN) para el caso "la concentración del sector es en realidad una sola empresa", y dos `"normal"`/`"moderate"` de contraste (2330.TW, RY).
-- Todas las filas de Thunderhound tienen `etf_count: 1` (portafolio de ETFs de país único con casi ningún holding compartido, misma propiedad que ya documentó el fixture de `overlap`) — la regla de desempate "priorizar las que aparecen en pocos ETFs" nunca se ejercita con un caso real `etf_count > 1` en este fixture. La rama con `etf_count` mayor a 1 no quedó congelada en ningún fixture del repo (sí aparece en corridas contra `data/sample.csv`, VOO+QQQ, pero esa combinación no tuvo ningún holding `"high"`/`"moderate"` al capturarla el 2026-09-30, así que tampoco sirvió como fixture).
+- El fixture congelado (`tests/fixtures/concentration_narration.py`) trae 5 holdings reales del portafolio local, recortados a mano de los 150 que devuelve esa corrida completa, eligiendo filas que ejerciten las tres ramas del prompt: dos `"high"` (NVDA, AAPL) para probar la priorización entre varias, una `"moderate"`/sector `"high"` (AMZN) para el caso "la concentración del sector es en realidad una sola empresa", y dos `"normal"`/`"moderate"` de contraste (2330.TW, RY).
+- Todas las filas del portafolio local tienen `etf_count: 1` (portafolio de ETFs de país único con casi ningún holding compartido, misma propiedad que ya documentó el fixture de `overlap`) — la regla de desempate "priorizar las que aparecen en pocos ETFs" nunca se ejercita con un caso real `etf_count > 1` en este fixture. La rama con `etf_count` mayor a 1 no quedó congelada en ningún fixture del repo (sí aparece en corridas contra `data/sample.csv`, VOO+QQQ, pero esa combinación no tuvo ningún holding `"high"`/`"moderate"` al capturarla el 2026-09-30, así que tampoco sirvió como fixture).
 
 ### Location
 
@@ -815,13 +815,13 @@ Cuarto insight narrado de Fase 2 (después de sector_exposure, overlap y concent
 1. `app/narration/asset_class.py::build_prompt(enriched)` arma el texto del prompt adaptado del borrador cerrado en `docs/INSIGHTS.md` §4: solo la composición agregada del portafolio (4 porcentajes), sin umbral "alto/moderado/normal" — a diferencia de concentration, acá el criterio cerrado es informar la composición tal cual, sin juzgarla.
 2. `narrate(enriched)` corta camino devolviendo `registry.NO_DATA_ANALYSIS` si `enriched["asset_class"]["portfolio"]` está ausente, misma convención que los narrators anteriores — sin llamar a Ollama en ese caso.
 3. INSIGHTS.md §4 define este insight con **dos** prompts: el headline (siempre narrado, implementado acá) y un breakdown condicional por categoría (bond/cash/preferred) pensado para responder "¿de qué ETFs viene esto?" solo cuando el usuario pregunta. Investigando esa segunda mitad se encontró que la app no tiene ningún mecanismo para recibir una pregunta de seguimiento después de la respuesta inicial de `/analyze` (no hay endpoint de chat, ni nada similar) — es una pieza de arquitectura nueva, no decidida en ningún lado. Se abrió el issue #22 para esa decisión y el breakdown quedó fuera de esta unidad de trabajo.
-4. El prompt se validó a mano contra `tests/fixtures/asset_class_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/Portfolio Thunderhound - Portafolio.csv` (mismo portafolio que sector_exposure/overlap/concentration) — corriendo `scripts/preview_narration.py asset_class` contra el Ollama local.
+4. El prompt se validó a mano contra `tests/fixtures/asset_class_narration.py`, un fixture congelado con datos reales capturados de una corrida contra `data/local_portfolio.csv` (mismo portafolio que sector_exposure/overlap/concentration) — corriendo `scripts/preview_narration.py asset_class` contra el Ollama local.
 5. `scripts/smoke_test.py` ahora chequea disponibilidad de narración (`available: True`) para `sector_exposure`, `overlap`, `concentration` y `asset_class` en la misma corrida contra `/analyze` — antes de este cambio la lista no incluía `asset_class`, así que un narrator roto no se habría detectado.
 
 ### Important assumptions
 
 - El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §4 — no se reescribió el contenido/criterio, solo se formatearon los datos reales en el texto. Es intencional para esta primera ronda (ver `## Next` anterior); el ajuste de wording queda para una segunda vuelta, igual que los demás insights.
-- El fixture congelado trae un caso real donde `bond_pct` y `preferred_pct` son 0.0 y `cash_pct` es 0.27 (Thunderhound es casi 100% equity) — ejercita la rama "colchón defensivo bajo o nulo" del punto 2 de la respuesta, pero no un caso con composición mixta real (bonos/preferentes con peso significativo). No se encontró ese caso en los portafolios de prueba disponibles.
+- El fixture congelado trae un caso real donde `bond_pct` y `preferred_pct` son 0.0 y `cash_pct` es 0.27 (el portafolio local es casi 100% equity) — ejercita la rama "colchón defensivo bajo o nulo" del punto 2 de la respuesta, pero no un caso con composición mixta real (bonos/preferentes con peso significativo). No se encontró ese caso en los portafolios de prueba disponibles.
 
 ### Location
 
@@ -849,7 +849,7 @@ Guardar la respuesta completa de `POST /analyze` contra un portafolio real como 
 
 ### Input
 
-Ruta opcional a un CSV de portafolio (`ticker`, `quantity`). Sin argumento usa `data/Portfolio Thunderhound - Portafolio.csv`.
+Ruta opcional a un CSV de portafolio (`ticker`, `quantity`). Sin argumento usa `data/local_portfolio.csv`.
 
 ### Output
 
@@ -869,12 +869,12 @@ Ruta opcional a un CSV de portafolio (`ticker`, `quantity`). Sin argumento usa `
 ### Location
 
 - `scripts/capture_analyze.py` (nuevo)
-- `data/captures/Portfolio Thunderhound - Portafolio.json` (generado localmente el 2026-10-01, ignorado por git, no forma parte del repo)
+- `data/captures/local_portfolio.json` (generado localmente el 2026-10-01, ignorado por git, no forma parte del repo)
 - `.gitignore` (`data/captures/`)
 
 ### Tests
 
-- Sin tests automáticos. Se corrió una vez contra el portafolio Thunderhound: el JSON salió con todas las claves esperadas, `metrics_status.valuation.available: true` y `excluded_etfs` vacío.
+- Sin tests automáticos. Se corrió una vez contra el portafolio local: el JSON salió con todas las claves esperadas, `metrics_status.valuation.available: true` y `excluded_etfs` vacío.
 
 ### Issues
 
@@ -900,12 +900,12 @@ Quinto y último insight narrado de Fase 2 (después de sector_exposure, overlap
 1. `app/narration/valuation.py` sigue la forma fija definida en `app/narration/__init__.py`: un helper `_format_company_line` (una línea por empresa), `build_prompt(enriched)` y `narrate(enriched)` registrado con `@register_narrator("valuation")`.
 2. `build_prompt` adapta el borrador cerrado de `docs/INSIGHTS.md` §5: la mediana de P/E a nivel empresa es la referencia principal, el promedio ponderado a nivel ETF va como dato de contraste (si difieren bastante, el prompt pide mencionarlo), y las listas de más caras/más baratas se pasan ya ordenadas con su peso en el portafolio. La cantidad de empresas sin P/E se declara en el prompt como esperable, para que el modelo no la trate como dato faltante.
 3. `narrate` devuelve `registry.NO_DATA_ANALYSIS` sin llamar a Ollama si falta `valuation` o si `median_pe` es `None` (ninguna empresa con P/E válido).
-4. El prompt se validó a mano contra `tests/fixtures/valuation_narration.py` (captura real del portafolio Thunderhound, 2026-10-01) con `scripts/preview_narration.py valuation`. `scripts/smoke_test.py` ahora chequea también la disponibilidad de la narración de valuation.
+4. El prompt se validó a mano contra `tests/fixtures/valuation_narration.py` (captura real del portafolio local, 2026-10-01) con `scripts/preview_narration.py valuation`. `scripts/smoke_test.py` ahora chequea también la disponibilidad de la narración de valuation.
 
 ### Important assumptions
 
 - El prompt es una transcripción casi literal del borrador cerrado en INSIGHTS.md §5, sin ajustar wording — misma primera ronda que los demás insights.
-- En la corrida real contra Thunderhound el modelo dijo que el portafolio "paga caro" con una mediana de 19.43 y llamó "peso significativo" a una posición de 0.6%. El prompt no le da ninguna referencia de qué mediana es cara o barata ni de qué peso es relevante, y el modelo lo llena por su cuenta. Queda para la segunda vuelta.
+- En la corrida real contra el portafolio local el modelo dijo que el portafolio "paga caro" con una mediana de 19.43 y llamó "peso significativo" a una posición de 0.6%. El prompt no le da ninguna referencia de qué mediana es cara o barata ni de qué peso es relevante, y el modelo lo llena por su cuenta. Queda para la segunda vuelta.
 - El fixture solo ejercita un portafolio donde todos los extremos son posiciones chicas (la mayor es 0.6%), así que no cubre el caso "cara y además pesa mucho". Tampoco hay en los portafolios de prueba un caso con brecha grande entre mediana y promedio ponderado (acá 19.43 vs 21.39).
 - El fixture está ignorado por git (`tests/fixtures/*_narration.py`), igual que `data/captures/`. Un clon nuevo no lo trae: se regenera con `scripts/capture_analyze.py` y recortando de ahí.
 
@@ -918,7 +918,7 @@ Quinto y último insight narrado de Fase 2 (después de sector_exposure, overlap
 ### Tests
 
 - No hay tests automáticos de narración (mismo criterio que los insights anteriores: evaluación manual vía fixture congelado + script de preview).
-- `uv run pytest` → 114 verdes; `uv run mypy app/` sin errores. La corrida de `scripts/capture_analyze.py` contra el portafolio Thunderhound devolvió `narration` con los 5 insights en `available: True`; `scripts/smoke_test.py` no se corrió completo en esta unidad de trabajo.
+- `uv run pytest` → 114 verdes; `uv run mypy app/` sin errores. La corrida de `scripts/capture_analyze.py` contra el portafolio local devolvió `narration` con los 5 insights en `available: True`; `scripts/smoke_test.py` no se corrió completo en esta unidad de trabajo.
 
 ### Issues
 
@@ -995,7 +995,7 @@ El prompt exacto de cada narración viajaba en la respuesta HTTP de `/analyze` (
 ### Input
 
 - `/analyze`: sin cambios (un CSV con `ticker` y `quantity`).
-- Smoke test: el portfolio local `data/Portfolio Thunderhound - Portafolio.csv` (15 ETFs de un solo país, unos 150 holdings) si existe en la máquina; si no, `data/sample.csv`.
+- Smoke test: el portfolio local `data/local_portfolio.csv` (15 ETFs de un solo país, unos 150 holdings) si existe en la máquina; si no, `data/sample.csv`.
 
 ### Output
 
