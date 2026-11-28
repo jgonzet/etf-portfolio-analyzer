@@ -34,7 +34,7 @@ BASE_URL = f"http://{HOST}:{PORT}"
 REPO_ROOT = Path(__file__).parent.parent
 SAMPLE_CSV = REPO_ROOT / "data" / "sample.csv"
 # Real portfolio, git-ignored (`data/*.csv`), so it only exists on this machine.
-STRESS_CSV = REPO_ROOT / "data" / "Portfolio Thunderhound - Portafolio.csv"
+STRESS_CSV = REPO_ROOT / "data" / "local_portfolio.csv"
 STARTUP_TIMEOUT_SECONDS = 20.0
 REQUEST_TIMEOUT_SECONDS = 300.0  # first run has to hit yfinance for every holding, uncached
 HEALTH_PROBE_INTERVAL_SECONDS = 0.2
