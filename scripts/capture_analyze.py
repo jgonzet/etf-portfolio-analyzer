@@ -8,7 +8,7 @@ Overwrites an existing capture, and the response includes LLM narration text,
 so a re-capture is a new snapshot, not a reproduction of the previous one.
 
 Usage: uv run python scripts/capture_analyze.py [path/to/portfolio.csv]
-  default: data/local_portfolio.csv
+  default: data/sample.csv
 """
 
 import json
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from smoke_test import REPO_ROOT, SmokeTestFailure, post_analyze, running_server, wait_for_health
 
-DEFAULT_CSV = REPO_ROOT / "data" / "local_portfolio.csv"
+DEFAULT_CSV = REPO_ROOT / "data" / "sample.csv"
 CAPTURES_DIR = REPO_ROOT / "data" / "captures"
 
 
