@@ -2,15 +2,15 @@
 
 ## Next
 
-1. #41 — Add synthetic narration fixtures built on the sample portfolio (short; a way back into the code)
-2. #42 — Generate the narrations in English
-3. #37 — Add country to the company profile and handle missing values (needed by #38)
-4. #38 — Compute the geographic exposure metric (defines the data #16 will draw)
-5. #16 — Update the frontend to render the closed insight data and visualizations (the page on GitHub shows an error today)
+1. #16 — Update the frontend to render the closed insight data and visualizations (in progress: five cards built, uncommitted; the page on GitHub shows an error today)
+2. #41 — Add synthetic narration fixtures built on the sample portfolio (short; a way back into the code)
+3. #42 — Generate the narrations in English
+4. #37 — Add country to the company profile and handle missing values (needed by #38)
+5. #38 — Compute the geographic exposure metric (defines the data the geographic card will draw)
 6. #39 — Narrate geographic exposure
 7. #40 — Second refinement pass: geographic exposure prompt
 
-Synced at: 08a21f9
+Synced at: 4f721d6
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
