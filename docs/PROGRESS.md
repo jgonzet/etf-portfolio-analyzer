@@ -345,3 +345,34 @@ El checklist de la revisión de publicación del 2026-11-27 y el repo recién pa
 
 - Cerrado por esta unidad: #24.
 - Creados: #41 (portafolio de ejemplo y fixtures sintéticos; el portafolio ya quedó, faltan los fixtures) y #42 (narraciones en inglés).
+
+## 2026-11-28 — `capture_analyze.py` captura por defecto el portafolio de ejemplo, y `pyproject.toml` tiene descripción
+
+### Purpose
+
+Dos ajustes posteriores a #24: que el script de captura funcione en un clon recién bajado, donde no existe el portafolio local, y que el proyecto tenga una descripción real en lugar del texto por defecto de `uv init`.
+
+### Input
+
+`scripts/capture_analyze.py` apuntaba por defecto a `data/local_portfolio.csv`, que está ignorado por git; `pyproject.toml` decía `description = "Add your description here"`.
+
+### Output
+
+- Sin argumentos, `scripts/capture_analyze.py` usa `data/sample.csv` y escribe `data/captures/sample.json`. El portafolio local se sigue pudiendo capturar pasando la ruta.
+- `pyproject.toml` describe el proyecto: "Analyzes the real exposure of an ETF portfolio by looking inside each ETF, with LLM-written narrations".
+
+### Logic
+
+Cambio de la constante `DEFAULT_CSV` y de la línea de uso del docstring; cambio del campo `description`.
+
+### Important assumptions
+
+- La entrada del 2026-11-27 dice que los scripts apuntan al portafolio local: desde este cambio, eso vale solo para `scripts/smoke_test.py` (`STRESS_CSV`, la prueba de carga), que sigue usando `data/local_portfolio.csv`.
+
+### Location
+
+- `scripts/capture_analyze.py` (`0af2317`), `pyproject.toml` (`40a3049`).
+
+### Tests
+
+- Registrado el 2026-11-30, después del hecho: `DEFAULT_CSV` resuelve a `data/sample.csv`, que existe. No se volvió a correr la captura (pisaría `data/captures/sample.json` y llama al LLM).
