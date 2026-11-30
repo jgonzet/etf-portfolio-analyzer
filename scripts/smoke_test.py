@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """End-to-end smoke test for POST /analyze.
 
-Starts the real app (uvicorn), uploads the testing portfolio (the richer
-local one when present, else `data/sample.csv`), checks /health keeps answering while it
-runs, checks the response has the
+Starts the real app (uvicorn), uploads `data/sample.csv`, checks /health keeps
+answering while it runs, checks the response has the
 full expected shape and a few sanity-checked values, then tears the server
 down. Hits real yfinance/Ollama — no mocks — since the
 point is to catch pipeline regressions that unit tests, which mock the
@@ -33,8 +32,6 @@ PORT = 8931
 BASE_URL = f"http://{HOST}:{PORT}"
 REPO_ROOT = Path(__file__).parent.parent
 SAMPLE_CSV = REPO_ROOT / "data" / "sample.csv"
-# Real portfolio, git-ignored (`data/*.csv`), so it only exists on this machine.
-STRESS_CSV = REPO_ROOT / "data" / "local_portfolio.csv"
 STARTUP_TIMEOUT_SECONDS = 20.0
 REQUEST_TIMEOUT_SECONDS = 300.0  # first run has to hit yfinance for every holding, uncached
 HEALTH_PROBE_INTERVAL_SECONDS = 0.2
@@ -175,11 +172,6 @@ def _check(condition: bool, message: str) -> None:
         raise SmokeTestFailure(message)
 
 
-def _pick_csv() -> Path:
-    """Returns the richer local portfolio if present, else the committed sample."""
-    return STRESS_CSV if STRESS_CSV.exists() else SAMPLE_CSV
-
-
 def _run_checks(response: dict) -> None:
     missing_keys = EXPECTED_RESPONSE_KEYS - response.keys()
     _check(not missing_keys, f"Response is missing expected keys: {missing_keys}")
@@ -252,7 +244,7 @@ def _check_runs_log(path: Path, response: dict) -> None:
 
 
 def main() -> int:
-    csv_path = _pick_csv()
+    csv_path = SAMPLE_CSV
     _check(csv_path.exists(), f"Sample CSV not found at {csv_path}")
 
     print(f"Starting server on {BASE_URL} ...")
