@@ -16,10 +16,9 @@ require restructuring anything else in this file.
 Each run is also appended to the runs log (see app/services/runs_log.py), so
 prompt/answer pairs from different versions of a prompt can be compared later.
 
-The fixtures are small hand-picked inputs that exercise each branch of a
-prompt; a capture is the size /analyze really sends (the concentration prompt
-is ~10k tokens there, against ~900 from its fixture). The prompt length is
-printed so the two can be told apart.
+The fixtures are git-ignored slices of a capture (local dev tool, not
+committed), so a fresh clone has none until one is built from a capture;
+--capture reads a full capture directly instead. The prompt length is printed.
 
 Usage: uv run python scripts/preview_narration.py <insight> [--label "note"] [--capture path.json]
   e.g. uv run python scripts/preview_narration.py sector_exposure --label "prompt v2"
