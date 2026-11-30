@@ -153,7 +153,7 @@ CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml
 
 ### Smoke test
 
-`uv run python scripts/smoke_test.py` starts the real app, uploads a portfolio to `/analyze` with real Yahoo Finance and Ollama, checks the shape and a few values of the response, checks that `/health` keeps answering during the analysis, and shuts the app down. It uses `data/local_portfolio.csv` when that file exists (a private portfolio, git-ignored) and `data/sample.csv` otherwise.
+`uv run python scripts/smoke_test.py` starts the real app, uploads a portfolio to `/analyze` with real Yahoo Finance and Ollama, checks the shape and a few values of the response, checks that `/health` keeps answering during the analysis, and shuts the app down. It uses `data/sample.csv`.
 
 ### Capturing and previewing
 

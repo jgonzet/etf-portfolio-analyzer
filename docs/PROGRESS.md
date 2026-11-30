@@ -367,7 +367,7 @@ Cambio de la constante `DEFAULT_CSV` y de la línea de uso del docstring; cambio
 
 ### Important assumptions
 
-- La entrada del 2026-11-27 dice que los scripts apuntan al portafolio local: desde este cambio, eso vale solo para `scripts/smoke_test.py` (`STRESS_CSV`, la prueba de carga), que sigue usando `data/local_portfolio.csv`.
+- La entrada del 2026-11-27 dice que los scripts apuntan al portafolio local: desde este cambio, eso vale solo para `scripts/smoke_test.py` (`STRESS_CSV`, la prueba de carga), que sigue usando `data/local_portfolio.csv`. — Resolved 2026-11-30: `scripts/smoke_test.py` usa siempre `data/sample.csv` (pasó de punta a punta con Yahoo y Ollama reales); después se recapturó `data/captures/sample.json` y se regeneraron, desde esa captura, la copia del modo dev y los fixtures locales.
 
 ### Location
 
