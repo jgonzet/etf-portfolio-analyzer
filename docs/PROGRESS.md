@@ -7,7 +7,7 @@
 
 Items 1–2 are the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`) and geographic exposure (#37–#40).
 
-Synced at: a6823a7
+Synced at: 3333ace
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
