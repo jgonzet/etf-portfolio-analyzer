@@ -3,14 +3,11 @@
 ## Next
 
 1. #16 — Update the frontend to render the closed insight data and visualizations (in progress: five cards built, uncommitted; the page on GitHub shows an error today)
-2. #41 — Add synthetic narration fixtures built on the sample portfolio (short; a way back into the code)
-3. #42 — Generate the narrations in English
-4. #37 — Add country to the company profile and handle missing values (needed by #38)
-5. #38 — Compute the geographic exposure metric (defines the data the geographic card will draw)
-6. #39 — Narrate geographic exposure
-7. #40 — Second refinement pass: geographic exposure prompt
+2. #42 — Generate the narrations in English (decided: configurable language, Spanish/English, frontend included)
 
-Synced at: 4d0a543
+Items 1–2 are the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`) and geographic exposure (#37–#40).
+
+Synced at: a6823a7
 
 Entries before the 2026-10-03 summary of the slimming review (#31) are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); this file keeps the most recent ones.
 
