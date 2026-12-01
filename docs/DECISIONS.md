@@ -4,6 +4,13 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## Narrations: code decides what each one says, the model only phrases it
+**Date:** 2026-12-01
+**Chose:** Each narration module (`app/narration/<insight>.py`) decides in Python which points, companies and labels the narration carries (e.g. `plan_narration`, `select_named_companies`), and the prompt lists only those, already filled in; the model phrases them and adds nothing.
+**Rejected:**
+- Passing the data plus conditional guidelines ("if there are HIGH sectors…", "name 1-2 companies that explain it") and letting the model decide — in the pre-V0 audit it stated things the data contradicted.
+**Source:** #46; commits `de728c7`, `c04d2f1`, `d7e9980`, `527b4da`.
+
 ## The narration language is chosen per analysis in the page, and each language has its own prompts
 **Date:** 2026-11-30
 **Chose:** An ES/EN switch in the page sends `language` with each `/analyze`; every insight has one prompt module per language in `app/narration/prompts/<language>/`, written separately, while the narration module selects the data once for both.

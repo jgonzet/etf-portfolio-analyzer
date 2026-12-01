@@ -2,11 +2,9 @@
 
 ## Next
 
-1. #46 — Narrations contradict the data they narrate
+No next step defined: it is decided when the project is picked up again. V0 has no open issues left (#46 closed). Candidates noted at closing: the style refinement passes (#18–#20, #23, #25), the narration check on other portfolios (#47), geographic exposure (#37–#40), the symbol-suffix fix (#43) and the Spanish number format (#45).
 
-Item 1 is what remains of the `V0` milestone (a demoable version: frontend over the five insights, usable in English) and blocks its git tag; it came out of the pre-V0 audit (#44, closed). Before changing any prompt, agree on how old and new outputs are compared. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40), the symbol-suffix fix (#43) and the Spanish number format (#45).
-
-Synced at: b884899
+Synced at: 709233f
 
 Older entries are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); both files are ordered by date.
 
@@ -371,3 +369,62 @@ El código en `b1a3f1d` (después del modo claro/oscuro) y la lista de #44: los 
 
 - Cerrado por esta unidad: #44.
 - Creados: #45 (formato de números en español en la página y las narraciones), #46 (narraciones que contradicen los datos; bloquea la etiqueta de V0). Tres hallazgos menores se agregaron como comentario a #36 en vez de abrir issues propios.
+
+## 2026-12-01 — Las narraciones dejan de contradecir sus datos: el código decide qué dice cada una (#46)
+
+### Purpose
+
+Que ninguna de las cinco narraciones diga algo que los datos de al lado contradicen: sectores faltantes cuando están los 11, una empresa barata descrita como cara, sumas o porcentajes inventados (hallazgos de la auditoría pre-V0, #44). Es lo que bloqueaba la etiqueta de V0.
+
+### Input
+
+Las salidas de las métricas que ya leía cada narración (`sectors`/`missing_sectors`, `valuation`, `concentration.holdings`, `overlap`/`overlap_by_etf`, `asset_class.portfolio`), y la captura de `data/sample.csv` hecha el 2026-12-01 para verificar.
+
+### Output
+
+- Prompts nuevos en los dos idiomas para los cinco insights: cada uno lista solo los puntos que aplican, ya completos, y prohíbe sumar o recalcular números.
+- `valuation` en la respuesta de la API trae un campo nuevo, `market_comparison`: el P/E de referencia del mercado, su fuente y si la mediana de la cartera está por debajo, en línea o por encima.
+- `scripts/check_narrations.py`: corre las cinco narraciones N veces por idioma sobre una captura guardada y marca las frases sospechosas.
+
+### Logic
+
+Ver la decisión "Narrations: code decides what each one says, the model only phrases it". Por insight:
+1. **Sectores** (`plan_narration`): un punto por cada sector ALTO y cada MODERADO; si no hay ninguno, "rango razonable"; un punto de overlap silencioso por cada sector ALTO que llega por más de un ETF; los sectores faltantes solo si los hay; una dirección de diversificación solo si hay algo que corregir.
+2. **Valuation**: la métrica ubica la mediana contra el P/E de referencia del mercado (`market_position`). La narración nombra siempre las 3 más baratas y las 3 más caras, cada una con dos etiquetas puestas por el código: dentro de la cartera y frente al mercado global.
+3. **Concentration** (`plan_narration`): si hay empresas en ALTO (en cualquier eje) se cuentan y se eligen 2 ejemplos; si no, lo mismo con MODERADO. Cada ejemplo lleva sus frases ya armadas: si la concentración de su sector viene de ella, y si se corrige con una venta (un ETF) o es un patrón estructural (varios).
+4. **Overlap**: el porcentaje general sin calificar; los ETFs sobre el promedio solo si los hay, y si no, "ningún ETF se destaca".
+5. **Asset class**: los cuatro porcentajes tal cual, sin calificar ni sumar.
+
+El chequeo compara cada "N%" y "$N" de la respuesta contra los números de su propio prompt, a la precisión que usa la respuesta; los sectores faltantes y las etiquetas de P/E se revisan con palabras clave.
+
+### Important assumptions
+
+- P/E de referencia del mercado: 23, P/E trailing del MSCI ACWI a julio de 2026, con una franja neutral de ±3 (menos de 20, por debajo; más de 26, por encima). Es una constante fechada en `app/metrics/valuation.py` que hay que actualizar a mano. La comparación es aproximada: el ACWI pondera por tamaño y la mediana de la cartera no. Se descartaron la mediana histórica (15-17, con la que hoy toda cartera saldría cara) y no dar veredicto.
+- La misma franja de ±3 se usa para la etiqueta de cada empresa frente al mercado. Por lado se nombran las 3 de más peso dentro del top 5 de cada extremo.
+- Del prompt de valuation se sacaron el P/E promedio ponderado y la instrucción de interpretar su diferencia con la mediana (de ahí salía "MU empuja el promedio hacia arriba"). El dato sigue en la API y en la página.
+- Concentration: los ejemplos priorizan ALTO frente a la cartera, después menos ETFs, después más peso en la cartera. Es un ajuste de la "narration direction" de INSIGHTS.md, que ponía menos ETFs primero sin mirar el eje. MODERADO solo se narra si no hay nada en ALTO, como ya decía esa dirección.
+- Sectores: la dirección de diversificación apunta a los sectores faltantes más los 3 de menor peso, sin `Unknown`/`Unavailable`. Cada sector marcado va en su propio punto porque, agrupados en una frase, el modelo los sumaba.
+- Asset class: la instrucción de avisar si había "poco" en bonos o cash contradecía la dirección cerrada de INSIGHTS.md (informar sin juzgar) y se sacó.
+- La evaluación se acordó antes de tocar los prompts: entrada fija (la captura de `data/sample.csv`), 10 corridas por idioma, y los tres errores del issue como criterio. No se compara contra las salidas viejas porque ya se sabía que estaban mal.
+- El chequeo automático cambia, en parte, lo que dice la decisión del 2026-10-01 ("Narration prompts evaluated by hand…"), que había descartado las aserciones automáticas por falta de criterio. El usuario eligió no registrarlo como decisión nueva.
+- Las narraciones salen correctas pero mecánicas: repiten las etiquetas, usan listas y empiezan con "Here are the points…". Eso queda para las pasadas de estilo (#18, #20, #25).
+
+### Location
+
+- Valuation: `app/metrics/valuation.py`, `app/narration/valuation.py`, `app/narration/prompts/{es,en}/valuation.py`, `app/types.py` (`de728c7`).
+- Sectores: `app/narration/sector_exposure.py`, `app/narration/prompts/{es,en}/sector_exposure.py`, `app/types.py` (`c04d2f1`).
+- Concentration: `app/narration/concentration.py`, `app/narration/prompts/{es,en}/concentration.py`, `app/types.py`, `tests/test_narration_concentration.py` (`d7e9980`).
+- Overlap y asset class: `app/narration/prompts/{es,en}/{overlap,asset_class}.py` (`527b4da`).
+- Chequeo: `scripts/check_narrations.py` (`709233f`). Sus resultados quedan en `data/captures/check_<fecha>.jsonl`, fuera de git.
+
+### Tests
+
+- 243 tests y `uv run mypy app/` sin errores. El test de concentration que verificaba "se listan todas las marcadas" se reemplazó por uno de la regla nueva, y se agregó otro para el caso con solo MODERADO.
+- `check_narrations.py` con 10 corridas por idioma sobre la captura del 2026-12-01. Primera tanda: 0/20 sectores faltantes, 0/20 etiquetas de P/E invertidas, 2/100 números inventados (los dos sumando Technology y Financial Services). Después de separar un punto por sector y sumar el chequeo de dólares: 0/100 números inventados. La única marca fue un umbral genérico ("más del 30%") que no contradice los datos.
+- Lectura a mano de una muestra de narraciones de cada tanda, además de las marcadas: allí apareció la suma de dólares ("$258.13") que el chequeo todavía no cubría.
+- Sin tests unitarios nuevos para `plan_narration` de sectores ni para `select_named_companies`/`market_position`.
+
+### Issues
+
+- Cerrado por esta unidad: #46.
+- Creados: #47 (correr el chequeo de narraciones en otros portafolios), #48 (nombrar los ETFs más baratos y más caros por P/E en la narración de valuation). #25 queda resuelto en parte: el modelo ya tiene una referencia para decir qué es caro, pero el estilo sigue pendiente.

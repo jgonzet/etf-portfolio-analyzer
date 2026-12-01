@@ -113,6 +113,8 @@ sectors only, already sorted descending). `missing_sectors` → Narration
 4. Suggest a diversification direction (e.g. reduce Technology, add a
    defensive sector) without recommending specific tickers/ETFs.
 
+**Note 2026-12-01 (#46):** point 3 now applies only when `missing_sectors` is not empty: with nothing missing the prompt says nothing about it, because "always mention it" made the model invent missing sectors. Which points apply is decided in code (`plan_narration`), one point per flagged sector; the diversification direction is the missing sectors plus the 3 lowest-weight real sectors.
+
 **Visualization direction (closed 2026-09-18):** a bar chart of the present
 sectors only, from `sectors` (already sorted descending, no frontend
 sorting needed anymore), plus a simple callout/badge next to it listing
@@ -323,6 +325,8 @@ NVDA") — `sector_overweight_level` already tells the LLM when that's worth
 mentioning. Don't sort or judge by `pct_of_portfolio`/`pct_of_sector` alone:
 the precomputed levels are what should drive what gets mentioned.
 
+
+**Note 2026-12-01 (#46):** the examples are picked in code (`plan_narration`): two at most, HIGH against the portfolio first, then fewest ETFs, then largest share of the portfolio; MODERATE only when nothing is HIGH. Each example carries its sector note and its "single sale vs. structural pattern" note already written.
 
 **Open pending items:**
 - **Distribution histogram** ("how many companies fall into each % of
@@ -537,6 +541,8 @@ material. `pe_extremes` → Narration **and** two tables.
    it doesn't rank or compute anything.
 3. `pe_distribution.bins` back the chart, not prose — narration shouldn't
    read out bin-by-bin counts, that's what the bar chart is for.
+
+**Note 2026-12-01 (#46):** point 1 now compares `median_pe` against a fixed market reference P/E (`valuation.market_comparison`, see `app/metrics/valuation.py`) instead of the gap with `portfolio_weighted.pe`, which no longer reaches the prompt. Point 2: the 3 heaviest companies of each extreme list are always named, each labeled in code within the portfolio and against the market.
 
 **Visualization direction (closed 2026-09-17):** a bar chart from
 `pe_distribution.bins` (label + count per bar) — the readable alternative to
