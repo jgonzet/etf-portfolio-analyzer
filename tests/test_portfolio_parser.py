@@ -56,8 +56,23 @@ def test_ticker_normalized_to_upper_and_stripped() -> None:
             "quantity_not_positive",
             "Line 3: quantity must be greater than zero.",
         ),
+        (b"ticker,quantity, Ticker\nVOO,1,X\n", "duplicate_columns", "Duplicate columns: ['ticker']"),
+        (b"ticker,quantity\nVOO,1\n,5\n", "ticker_blank", "Line 3: ticker is blank."),
+        (b"ticker,quantity\n   ,5\n", "ticker_blank", "Line 2: ticker is blank."),
+        (b"ticker,quantity\nVOO,inf\n", "quantity_not_finite", "Line 2: quantity must be a finite number."),
     ],
-    ids=["empty", "binary", "header_only", "blank_quantity", "zero_quantity", "negative_quantity"],
+    ids=[
+        "empty",
+        "binary",
+        "header_only",
+        "blank_quantity",
+        "zero_quantity",
+        "negative_quantity",
+        "duplicate_columns_ignoring_case_and_spaces",
+        "empty_ticker",
+        "whitespace_ticker",
+        "infinite_quantity",
+    ],
 )
 def test_unusable_upload_raises_400_with_reason(content: bytes, expected_code: str, expected_message: str) -> None:
     with pytest.raises(HTTPException) as exc_info:
