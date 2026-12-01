@@ -4,6 +4,23 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## The frontend is one card per insight, with charts drawn in plain HTML/CSS
+**Date:** 2026-11-30
+**Chose:** `app/static/cards.js` holds one render function per insight in an `INSIGHT_CARDS` list (chart, then narration); `app.js` only runs the form and the request and isolates a failing card. Charts are hand-drawn HTML/CSS, no library.
+**Rejected:**
+- A fixed HTML section per insight — adding, removing or reordering an insight would touch the page and the script.
+- Chart.js from a CDN — an external dependency the page needs to load, for tooltips and polish the cards don't need yet.
+- Charts as images rendered in the backend (seaborn) — no hover, and every visual tweak would go through `/analyze` instead of a page reload.
+**Source:** #16; commit `f0dc6b0`.
+
+## UI texts live in one frontend dictionary, `app/static/i18n.js`
+**Date:** 2026-11-30
+**Chose:** Every interface text is a key in `STRINGS.<lang>`; code calls `t("key", params)` and static HTML uses `data-i18n`. Only `es` exists; #42 adds `en` and picks where the language comes from.
+**Rejected:**
+- The backend sending the UI texts — couples every label to an API change, for texts only the page uses.
+- Leaving texts inline in `index.html`, `app.js` and `cards.js` — switching language would mean editing three files per text.
+**Source:** #16, #42; commit `f0dc6b0`.
+
 ## The sample portfolio is a 1,000 USD, 16-ETF portfolio that exercises every analysis
 **Date:** 2026-11-27
 **Chose:** `data/sample.csv` holds about 1,000 USD in 16 ETFs: an S&P 500 ETF, QQQ and 14 single-country ETFs. It is the only sample: the README example, the smoke test's fallback, and what a fresh clone can run.
