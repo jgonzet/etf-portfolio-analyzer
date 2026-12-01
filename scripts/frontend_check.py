@@ -5,11 +5,11 @@ Starts the app (uvicorn), writes a small harness page to `app/static/dev/`
 (git-ignored, same origin as the app) that loads `/` in an iframe, fills the
 form, submits it and reads the page back, then tears everything down.
 Covers the browser-side paths the dev mode skips: form validation and a 400
-from the backend in Spanish, the language switch, the same 400 in English,
+from the backend in Spanish, the light/dark switch, the language switch, the same 400 in English,
 and a full /analyze run in English (sample portfolio plus an invalid ticker,
 so the data-issues notice shows), then switching back to Spanish with those
-English narrations on screen. The page always starts in Spanish (the harness
-saves that choice first). Hits real yfinance/Ollama, like the smoke test.
+English narrations on screen. The page always starts in Spanish and light
+(the harness saves those choices first). Hits real yfinance/Ollama, like the smoke test.
 
 Needs Google Chrome or Chromium on PATH. Usage: uv run python scripts/frontend_check.py
 """
@@ -104,6 +104,7 @@ async function run() {
   const frame = document.getElementById("app");
   // Same origin as the app, so this is the choice the page reads on load.
   localStorage.setItem("lang", "es");
+  localStorage.setItem("theme", "light");
   frame.src = "/";
   // Wait until the app's script has run (an iframe starts as an empty about:blank document).
   for (let i = 0; i < 300; i++) {
@@ -114,6 +115,13 @@ async function run() {
   const win = frame.contentWindow;
   const doc = win.document;
   const out = { staticTexts: staticTexts(doc) };
+  out.themeAtStart = doc.documentElement.dataset.theme;
+  doc.querySelector('#theme-switch [data-theme-choice="dark"]').click();
+  out.themeAfterSwitch = {
+    theme: doc.documentElement.dataset.theme,
+    saved: localStorage.getItem("theme"),
+    active: doc.querySelector('#theme-switch [aria-pressed="true"]').dataset.themeChoice,
+  };
 
   setCsvFile(win, null);
   out.csvNoFile = await submitAndWait(win);
@@ -231,6 +239,14 @@ def _run_checks(result: dict) -> list[str]:
             f"{step}: expected error {message!r}, got {bad_request}",
             failures,
         )
+
+    _check(result["themeAtStart"] == "light", f"Theme not light at start: {result['themeAtStart']!r}", failures)
+    switched = result["themeAfterSwitch"]
+    _check(
+        switched == {"theme": "dark", "saved": "dark", "active": "dark"},
+        f"Theme switch did not apply, save and mark dark: {switched}",
+        failures,
+    )
 
     texts_en = result["staticTextsEn"]
     _check(

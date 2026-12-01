@@ -5,14 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ETF Portfolio Analyzer</title>
   <link rel="stylesheet" href="/static/style.css" />
+  <script src="/static/theme.js"></script>
 </head>
 <body>
   <main>
     <header class="page-header">
       <h1>ETF Portfolio Analyzer</h1>
-      <div id="lang-switch" class="lang-switch" role="group" data-i18n-aria="lang.switchAria">
-        <button type="button" data-lang="es">ES</button>
-        <button type="button" data-lang="en">EN</button>
+      <div class="header-controls">
+        <div id="theme-switch" class="switch" role="group" data-i18n-aria="theme.switchAria">
+          <button type="button" data-theme-choice="light" data-i18n-aria="theme.light" data-i18n-title="theme.light">☀</button>
+          <button type="button" data-theme-choice="dark" data-i18n-aria="theme.dark" data-i18n-title="theme.dark">☾</button>
+        </div>
+        <div id="lang-switch" class="switch" role="group" data-i18n-aria="lang.switchAria">
+          <button type="button" data-lang="es">ES</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
       </div>
     </header>
     <p class="lead" data-i18n="page.lead"></p>

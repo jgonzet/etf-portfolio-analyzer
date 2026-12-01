@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --fg: #1a1a1a;
   --muted: #666666;
@@ -6,6 +7,7 @@
   --accent: #2f6feb;
   --error: #c0392b;
   --notice-bg: #fff6e0;
+  --notice-border: #e6c96a;
   --row-alt: #f6f8fa;
   --level-high: #d1453b;
   --level-moderate: #e8a33d;
@@ -25,6 +27,37 @@
   --series-5: #34495e;
   --series-6: #a3a83a;
   --series-7: #7a8794;
+}
+
+/* Same roles as above, adjusted to stay readable on a dark background. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15181d;
+  --fg: #e4e6e9;
+  --muted: #9aa3ad;
+  --border: #353b44;
+  --accent: #5b8def;
+  --error: #ff6b5e;
+  --notice-bg: #3a3120;
+  --notice-border: #8a6d2a;
+  --row-alt: #22272e;
+  --level-high: #e5584e;
+  --level-moderate: #e8a33d;
+  --level-normal: #5b8def;
+  --level-none: #5b8def;
+  --rest: #5c6570;
+  --cat-stock: #5b8def;
+  --cat-bond: #e8a33d;
+  --cat-cash: #3fb980;
+  --cat-preferred: #a07ce6;
+  --series-0: #2fb7cc;
+  --series-1: #a07ce6;
+  --series-2: #3fb980;
+  --series-3: #d46aae;
+  --series-4: #b08a5a;
+  --series-5: #7f95ab;
+  --series-6: #b8bd4a;
+  --series-7: #94a1ae;
 }
 
 * {
@@ -57,27 +90,32 @@ h1 {
   gap: 1rem;
 }
 
-.lang-switch {
+.header-controls {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.switch {
   display: flex;
 }
 
-.lang-switch button {
+.switch button {
   padding: 0.3rem 0.7rem;
   font-size: 0.9rem;
   background: transparent;
   color: var(--accent);
 }
 
-.lang-switch button:first-child {
+.switch button:first-child {
   border-radius: 6px 0 0 6px;
 }
 
-.lang-switch button:last-child {
+.switch button:last-child {
   border-radius: 0 6px 6px 0;
   border-left: none;
 }
 
-.lang-switch button[aria-pressed="true"] {
+.switch button[aria-pressed="true"] {
   background: var(--accent);
   color: #fff;
 }
@@ -153,6 +191,8 @@ tbody tr:nth-child(even) {
 #manual-table input {
   width: 100%;
   padding: 0.3rem;
+  color: var(--fg);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
@@ -199,7 +239,7 @@ button:disabled {
 
 .notice {
   background: var(--notice-bg);
-  border: 1px solid #e6c96a;
+  border: 1px solid var(--notice-border);
   border-radius: 6px;
   padding: 0.6rem 0.8rem;
 }

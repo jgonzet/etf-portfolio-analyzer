@@ -21,6 +21,9 @@ const STRINGS = {
     "form.errorNoFile": "Elegí un archivo CSV.",
 
     "lang.switchAria": "Idioma",
+    "theme.switchAria": "Tema",
+    "theme.light": "Modo claro",
+    "theme.dark": "Modo oscuro",
     "lang.name.es": "español",
     "lang.name.en": "inglés",
     "results.narrationLanguage":
@@ -118,6 +121,9 @@ const STRINGS = {
     "form.errorNoFile": "Choose a CSV file.",
 
     "lang.switchAria": "Language",
+    "theme.switchAria": "Theme",
+    "theme.light": "Light mode",
+    "theme.dark": "Dark mode",
     "lang.name.es": "Spanish",
     "lang.name.en": "English",
     "results.narrationLanguage":
@@ -263,7 +269,7 @@ function formatUsd(value) {
   }).format(value);
 }
 
-/** Fill every `data-i18n` (text) and `data-i18n-aria` (aria-label) element in the static HTML, and mark the active language. */
+/** Fill every `data-i18n` (text), `data-i18n-aria` (aria-label) and `data-i18n-title` (tooltip) element in the static HTML, and mark the active language. */
 function applyStaticStrings() {
   document.documentElement.lang = LANG;
   for (const button of document.querySelectorAll("[data-lang]")) {
@@ -274,5 +280,8 @@ function applyStaticStrings() {
   }
   for (const node of document.querySelectorAll("[data-i18n-aria]")) {
     node.setAttribute("aria-label", t(node.dataset.i18nAria));
+  }
+  for (const node of document.querySelectorAll("[data-i18n-title]")) {
+    node.setAttribute("title", t(node.dataset.i18nTitle));
   }
 }
