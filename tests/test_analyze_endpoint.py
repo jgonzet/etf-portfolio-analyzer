@@ -34,7 +34,7 @@ def upload(content: bytes = CSV, name: str = "portfolio.csv") -> UploadFile:
 def fake_pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [{}], "issues": []})
     monkeypatch.setattr(main, "run_all", lambda ctx: ({}, {}))
-    monkeypatch.setattr(main, "run_narrations", lambda enriched: NARRATION)
+    monkeypatch.setattr(main, "run_narrations", lambda enriched, language: NARRATION)
 
 
 def test_analyze_returns_the_narration_without_prompts_and_logs_the_run_with_them(
@@ -115,7 +115,7 @@ def test_analyze_reports_degraded_and_the_issues_when_there_are_some(
     ]
     monkeypatch.setattr(main, "build_context", lambda portfolio: {"holdings": [{}], "issues": issues})
     monkeypatch.setattr(main, "run_all", lambda ctx: ({}, {}))
-    monkeypatch.setattr(main, "run_narrations", lambda enriched: NARRATION)
+    monkeypatch.setattr(main, "run_narrations", lambda enriched, language: NARRATION)
 
     response: Any = asyncio.run(main.analyze_portfolio(upload()))
 

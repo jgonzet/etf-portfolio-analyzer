@@ -3,7 +3,8 @@
 
 Loads that insight's frozen fixture (tests/fixtures/<insight>_narration.py),
 or, with --capture, a full /analyze response saved by capture_analyze.py,
-builds the prompt via app.narration.<insight>.build_prompt, sends it through
+builds the prompt in --language (default es) via
+app.narration.<insight>.build_prompt, sends it through
 app.services.llm.generate_narration (same OLLAMA_HOST/OLLAMA_MODEL env vars
 as the real app), and prints both for manual eyeballing. Never goes through
 app.narration.run_narrations — only the requested insight's Ollama call
@@ -20,9 +21,10 @@ The fixtures are git-ignored slices of a capture (local dev tool, not
 committed), so a fresh clone has none until one is built from a capture;
 --capture reads a full capture directly instead. The prompt length is printed.
 
-Usage: uv run python scripts/preview_narration.py <insight> [--label "note"] [--capture path.json]
+Usage: uv run python scripts/preview_narration.py <insight> [--language es|en] [--label "note"] [--capture path.json]
   e.g. uv run python scripts/preview_narration.py sector_exposure --label "prompt v2"
        uv run python scripts/preview_narration.py concentration --capture "data/captures/<name>.json"
+       uv run python scripts/preview_narration.py overlap --language en --capture data/captures/sample.json
 """
 
 import argparse
@@ -38,6 +40,7 @@ sys.path.insert(0, str(REPO_ROOT))
 def main() -> int:
     parser = argparse.ArgumentParser(description="Preview one insight's narration prompt + Ollama response.")
     parser.add_argument("insight")
+    parser.add_argument("--language", choices=["es", "en"], default="es", help="language of the prompt (default es)")
     parser.add_argument("--label", default=None, help="free-text note stored with the run in the runs log")
     parser.add_argument(
         "--capture",
@@ -75,7 +78,7 @@ def main() -> int:
     from app.services.llm import generate_narration
     from app.services.runs_log import log_run
 
-    prompt = narration_module.build_prompt(enriched)
+    prompt = narration_module.build_prompt(enriched, args.language)
     print(f"--- PROMPT ({len(prompt)} characters, from {source}) ---")
     print(prompt)
 

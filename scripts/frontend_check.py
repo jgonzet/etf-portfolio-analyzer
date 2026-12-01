@@ -3,10 +3,13 @@
 
 Starts the app (uvicorn), writes a small harness page to `app/static/dev/`
 (git-ignored, same origin as the app) that loads `/` in an iframe, fills the
-form, clicks Analizar and reads the page back, then tears everything down.
-Covers the browser-side paths the dev mode skips: form validation, a 400 from
-the backend, and a full /analyze run (sample portfolio plus an invalid ticker,
-so the data-issues notice shows). Hits real yfinance/Ollama, like the smoke test.
+form, submits it and reads the page back, then tears everything down.
+Covers the browser-side paths the dev mode skips: form validation and a 400
+from the backend in Spanish, the language switch, the same 400 in English,
+and a full /analyze run in English (sample portfolio plus an invalid ticker,
+so the data-issues notice shows), then switching back to Spanish with those
+English narrations on screen. The page always starts in Spanish (the harness
+saves that choice first). Hits real yfinance/Ollama, like the smoke test.
 
 Needs Google Chrome or Chromium on PATH. Usage: uv run python scripts/frontend_check.py
 """
@@ -30,7 +33,7 @@ EXPECTED_CARDS = 5
 
 # Each step runs inside the iframe's page and resolves to what the user would see.
 HARNESS_HTML = """<!doctype html><meta charset="utf-8">
-<iframe id="app" src="/" style="width:1000px;height:800px"></iframe>
+<iframe id="app" style="width:1000px;height:800px"></iframe>
 <pre id="result">pending</pre>
 <script>
 const sampleRows = __SAMPLE_ROWS__;
@@ -83,8 +86,25 @@ function setCsvFile(win, content) {
   doc.getElementById("csv-file").files = transfer.files;
 }
 
+function staticTexts(doc) {
+  return {
+    lead: doc.querySelector(".lead").textContent.trim(),
+    submit: doc.getElementById("submit-btn").textContent.trim(),
+    addRow: doc.getElementById("add-row").textContent.trim(),
+    active: doc.querySelector('#lang-switch [aria-pressed="true"]').dataset.lang,
+    lang: doc.documentElement.lang,
+  };
+}
+
+function visibleNotice(doc) {
+  return visibleText(doc, "narration-language");
+}
+
 async function run() {
   const frame = document.getElementById("app");
+  // Same origin as the app, so this is the choice the page reads on load.
+  localStorage.setItem("lang", "es");
+  frame.src = "/";
   // Wait until the app's script has run (an iframe starts as an empty about:blank document).
   for (let i = 0; i < 300; i++) {
     const btn = frame.contentDocument && frame.contentDocument.getElementById("submit-btn");
@@ -93,14 +113,7 @@ async function run() {
   }
   const win = frame.contentWindow;
   const doc = win.document;
-  const out = {
-    staticTexts: {
-      lead: doc.querySelector(".lead").textContent.trim(),
-      submit: doc.getElementById("submit-btn").textContent.trim(),
-      addRow: doc.getElementById("add-row").textContent.trim(),
-      lang: doc.documentElement.lang,
-    },
-  };
+  const out = { staticTexts: staticTexts(doc) };
 
   setCsvFile(win, null);
   out.csvNoFile = await submitAndWait(win);
@@ -114,14 +127,31 @@ async function run() {
   setCsvFile(win, "ticker,quantity\\nVOO,0\\n");
   out.backend400 = await submitAndWait(win);
 
+  doc.querySelector('#lang-switch [data-lang="en"]').click();
+  out.staticTextsEn = staticTexts(doc);
+  out.savedLanguage = localStorage.getItem("lang");
+
+  setCsvFile(win, "ticker,quantity\\nVOO,0\\n");
+  out.backend400En = await submitAndWait(win);
+
   fillManual(win, [...sampleRows, [invalidTicker, "1"]]);
   const full = await submitAndWait(win);
   full.cards = [...doc.querySelectorAll("#cards .card h2")].map((h) => h.textContent);
   full.cardErrors = [...doc.querySelectorAll("#cards .card .error")].map((p) => p.textContent);
-  full.narrations = doc.querySelectorAll("#cards .card .narration").length;
+  full.narrations = [...doc.querySelectorAll("#cards .card .narration")].map((p) => p.textContent);
+  full.values = [...doc.querySelectorAll("#cards .hbar-value")].map((s) => s.textContent);
   full.issues = [...doc.querySelectorAll("#data-issues li")].map((li) => li.textContent);
   full.devBannerVisible = !doc.getElementById("dev-banner").hidden;
+  full.languageNotice = visibleNotice(doc);
   out.fullRun = full;
+
+  doc.querySelector('#lang-switch [data-lang="es"]').click();
+  out.afterSwitchBack = {
+    cards: [...doc.querySelectorAll("#cards .card h2")].map((h) => h.textContent),
+    values: [...doc.querySelectorAll("#cards .hbar-value")].map((s) => s.textContent),
+    narrations: [...doc.querySelectorAll("#cards .card .narration")].map((p) => p.textContent),
+    languageNotice: visibleNotice(doc),
+  };
 
   document.getElementById("result").textContent = JSON.stringify(out);
 }
@@ -176,7 +206,11 @@ def _check(condition: bool, message: str, failures: list[str]) -> None:
 def _run_checks(result: dict) -> list[str]:
     failures: list[str] = []
     texts = result["staticTexts"]
-    _check(texts["submit"] == "Analizar" and texts["lead"] and texts["lang"] == "es", f"Static texts not filled: {texts}", failures)
+    _check(
+        texts["submit"] == "Analizar" and texts["lead"] and texts["active"] == "es" and texts["lang"] == "es",
+        f"Static texts not filled in Spanish: {texts}",
+        failures,
+    )
 
     expected_errors = {
         "csvNoFile": "Elegí un archivo CSV.",
@@ -186,8 +220,25 @@ def _run_checks(result: dict) -> list[str]:
     for step, message in expected_errors.items():
         _check(result[step]["error"] == message, f"{step}: expected error {message!r}, got {result[step]}", failures)
 
-    bad_request = result["backend400"]
-    _check(bool(bad_request["error"]) and not bad_request["resultsVisible"], f"backend400: no error shown: {bad_request}", failures)
+    expected_400 = {
+        "backend400": "Línea 2: la quantity tiene que ser mayor que cero.",
+        "backend400En": "Line 2: the quantity must be greater than zero.",
+    }
+    for step, message in expected_400.items():
+        bad_request = result[step]
+        _check(
+            bad_request["error"] == message and not bad_request["resultsVisible"],
+            f"{step}: expected error {message!r}, got {bad_request}",
+            failures,
+        )
+
+    texts_en = result["staticTextsEn"]
+    _check(
+        texts_en["submit"] == "Analyze" and texts_en["active"] == "en" and texts_en["lang"] == "en",
+        f"Static texts not switched to English: {texts_en}",
+        failures,
+    )
+    _check(result["savedLanguage"] == "en", f"Language choice not saved: {result['savedLanguage']!r}", failures)
 
     full = result["fullRun"]
     _check(full["statusWhileRunning"] is not None, "fullRun: no status message while waiting", failures)
@@ -195,7 +246,28 @@ def _run_checks(result: dict) -> list[str]:
     _check(full["statusAfter"] is None, "fullRun: status message still visible after the response", failures)
     _check(len(full["cards"]) == EXPECTED_CARDS, f"fullRun: expected {EXPECTED_CARDS} cards, got {full['cards']}", failures)
     _check(not full["cardErrors"], f"fullRun: cards failed to render: {full['cardErrors']}", failures)
-    _check(full["narrations"] > 0, "fullRun: no narration text shown", failures)
+    _check(len(full["narrations"]) > 0, "fullRun: no narration text shown", failures)
+    _check(full["cards"][0] == "Sector exposure", f"fullRun: card titles not in English: {full['cards']}", failures)
+    _check(full["languageNotice"] is None, f"fullRun: language notice shown: {full['languageNotice']!r}", failures)
+    _check(
+        any(re.search(r"\d\.\d+%", v) for v in full["values"]),
+        f"fullRun: percentages not in English format: {full['values']}",
+        failures,
+    )
+
+    back = result["afterSwitchBack"]
+    _check(back["cards"][0] == "Exposición por sector", f"afterSwitchBack: titles not in Spanish: {back['cards']}", failures)
+    _check(
+        any(re.search(r"\d,\d+%", v) for v in back["values"]),
+        f"afterSwitchBack: percentages not in Spanish format: {back['values']}",
+        failures,
+    )
+    _check(back["narrations"] == full["narrations"], "afterSwitchBack: narrations changed without a new analysis", failures)
+    _check(
+        back["languageNotice"] is not None and "inglés" in back["languageNotice"],
+        f"afterSwitchBack: no notice that the narrations are in English: {back['languageNotice']!r}",
+        failures,
+    )
     _check(any(INVALID_TICKER in issue for issue in full["issues"]), f"fullRun: invalid ticker not in issues: {full['issues']}", failures)
     _check(not full["devBannerVisible"], "fullRun: dev banner visible outside dev mode", failures)
     return failures

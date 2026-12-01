@@ -8,7 +8,13 @@
 </head>
 <body>
   <main>
-    <h1>ETF Portfolio Analyzer</h1>
+    <header class="page-header">
+      <h1>ETF Portfolio Analyzer</h1>
+      <div id="lang-switch" class="lang-switch" role="group" data-i18n-aria="lang.switchAria">
+        <button type="button" data-lang="es">ES</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+    </header>
     <p class="lead" data-i18n="page.lead"></p>
 
     <form id="portfolio-form">
@@ -51,6 +57,7 @@
 
     <section id="results" hidden>
       <p id="dev-banner" class="notice" data-i18n="dev.banner" hidden></p>
+      <p id="narration-language" class="notice" hidden></p>
       <div id="data-issues"></div>
       <div id="cards"></div>
     </section>

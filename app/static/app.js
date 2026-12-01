@@ -13,6 +13,13 @@ const results = document.getElementById("results");
 const issuesBox = document.getElementById("data-issues");
 const cardsBox = document.getElementById("cards");
 const devBanner = document.getElementById("dev-banner");
+const narrationLanguageNotice = document.getElementById("narration-language");
+
+// The response on screen and the language its narrations were written in
+// (null for a dev capture, whose language is unknown), so a language switch
+// can redraw the cards without calling the backend again.
+let shownData = null;
+let shownNarrationLanguage = null;
 
 // `?dev=1` loads a saved /analyze response instead of calling the backend
 // (see scripts/dev_capture.py), so the cards can be tuned without waiting on the LLM.
@@ -69,6 +76,16 @@ function addManualRow(ticker = "", quantity = "") {
 
 addRowBtn.addEventListener("click", () => addManualRow());
 
+// Switching language redraws what is on screen; the narrations stay in the
+// language they were written in until the next analysis.
+document.querySelectorAll("#lang-switch [data-lang]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.dataset.lang === LANG) return;
+    setLanguage(button.dataset.lang);
+    if (shownData !== null) renderResults(shownData, shownNarrationLanguage);
+  });
+});
+
 applyStaticStrings();
 
 for (let i = 0; i < 3; i += 1) addManualRow();
@@ -102,14 +119,18 @@ function getPayloadFile() {
   return new File([csv], "portfolio.csv", { type: "text/csv" });
 }
 
-function showError(message) {
-  errorEl.textContent = message;
+/** Show `message`, with an optional list of detail lines below it. */
+function showError(message, lines = []) {
+  errorEl.replaceChildren(message);
+  if (lines.length > 0) {
+    errorEl.appendChild(el("ul", {}, ...lines.map((line) => el("li", { text: line }))));
+  }
   errorEl.hidden = false;
 }
 
 function clearMessages() {
   errorEl.hidden = true;
-  errorEl.textContent = "";
+  errorEl.replaceChildren();
   statusEl.hidden = true;
   statusEl.textContent = "";
 }
@@ -139,6 +160,25 @@ function renderIssues(dataStatus, issues) {
   );
 }
 
+/** The text for a failed /analyze: its `code` in the current language, else the backend's own message. */
+function apiErrorText(status, detail) {
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const key = `apiError.${detail.code}`;
+    const text = t(key, { line: detail.line, columns: (detail.columns || []).join(", ") });
+    if (text !== key) return text;
+    if (detail.message) return detail.message;
+  }
+  if (typeof detail === "string") return detail;
+  return t("error.http", { status });
+}
+
+/** A narration's text: the model's answer, or why it is unavailable in the current language. */
+function narrationText(narration) {
+  if (narration.available) return narration.summary;
+  const key = `narration.unavailable.${narration.error}`;
+  return t(key) === key ? narration.summary : t(key);
+}
+
 function buildCard(card, data) {
   const frame = el("article", { class: "card" }, el("h2", { text: t(card.titleKey) }));
 
@@ -153,13 +193,24 @@ function buildCard(card, data) {
   const narration = data.narration[card.narrationKey];
   if (narration) {
     frame.appendChild(
-      el("p", { class: narration.available ? "narration" : "notice", text: narration.summary }),
+      el("p", { class: narration.available ? "narration" : "notice", text: narrationText(narration) }),
     );
   }
   return frame;
 }
 
-function renderResults(data) {
+function renderNarrationLanguageNotice() {
+  const stale = shownNarrationLanguage !== null && shownNarrationLanguage !== LANG;
+  narrationLanguageNotice.hidden = !stale;
+  narrationLanguageNotice.textContent = stale
+    ? t("results.narrationLanguage", { language: t(`lang.name.${shownNarrationLanguage}`) })
+    : "";
+}
+
+function renderResults(data, narrationLanguage) {
+  shownData = data;
+  shownNarrationLanguage = narrationLanguage;
+  renderNarrationLanguageNotice();
   renderIssues(data.data_status, data.issues);
   cardsBox.replaceChildren();
   for (const card of INSIGHT_CARDS) {
@@ -183,7 +234,7 @@ async function loadDevCapture() {
       return;
     }
     devBanner.hidden = false;
-    renderResults(await response.json());
+    renderResults(await response.json(), null);
   } catch (err) {
     showError(t("dev.error", { message: err.message }));
   }
@@ -207,6 +258,8 @@ form.addEventListener("submit", async (event) => {
 
   const body = new FormData();
   body.append("file", payload);
+  const requestLanguage = LANG;
+  body.append("language", requestLanguage);
 
   submitBtn.disabled = true;
   statusEl.hidden = false;
@@ -217,13 +270,14 @@ form.addEventListener("submit", async (event) => {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const detail = data && data.detail ? data.detail : t("error.http", { status: response.status });
-      showError(typeof detail === "string" ? detail : JSON.stringify(detail));
+      const detail = data ? data.detail : null;
+      const issueLines = detail && Array.isArray(detail.issues) ? detail.issues.map(issueText) : [];
+      showError(apiErrorText(response.status, detail), issueLines);
       return;
     }
 
     devBanner.hidden = true;
-    renderResults(data);
+    renderResults(data, requestLanguage);
   } catch (err) {
     showError(t("error.network", { message: err.message }));
   } finally {

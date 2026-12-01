@@ -5,13 +5,8 @@
 // frame and handles "no data" / "narration unavailable". All charts are plain
 // HTML/CSS, no libraries. Nothing here computes a metric: levels and
 // percentages come from the backend; the only arithmetic is for display
-// (scaling bars, and the non-stock total per ETF with its order).
-
-const usd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0,
-});
+// (scaling bars, and the non-stock total per ETF with its order). Numbers are
+// formatted in the current language with the `format*` helpers of `i18n.js`.
 
 const SERIES_COLORS = 8; // number of --series-N colors in style.css
 
@@ -24,10 +19,6 @@ function el(tag, attrs = {}, ...children) {
   }
   node.append(...children);
   return node;
-}
-
-function pct(value, digits = 1) {
-  return `${value.toFixed(digits)}%`;
 }
 
 function seriesColor(index) {
@@ -78,9 +69,9 @@ function stackedColumns(cols, scale, { segmentLabels = false } = {}) {
           {
             class: "column-seg",
             style: `height: ${(seg.value / total) * 100}%; background: ${seg.color}`,
-            ...(seg.label ? { title: `${seg.label}: ${pct(seg.value, 2)}` } : {}),
+            ...(seg.label ? { title: `${seg.label}: ${formatPct(seg.value, 2)}` } : {}),
           },
-          ...(showLabel ? [el("span", { class: "seg-label", text: pct(seg.value, 0) })] : []),
+          ...(showLabel ? [el("span", { class: "seg-label", text: formatPct(seg.value, 0) })] : []),
         ),
       );
     }
@@ -141,7 +132,7 @@ function stackedBars(rows, scale = 100) {
         el("div", {
           class: "stacked-seg",
           style: `width: ${(seg.value / scale) * 100}%; background: ${seg.color}`,
-          title: `${seg.label}: ${pct(seg.value, 2)}`,
+          title: `${seg.label}: ${formatPct(seg.value, 2)}`,
         }),
       );
     }
@@ -176,10 +167,10 @@ function renderSectorsBody(data) {
   const rows = data.sectors.map((s) => ({
     label: s.sector,
     value: s.percent,
-    display: pct(s.percent, 2),
+    display: formatPct(s.percent, 2),
     level: s.concentration_level,
     tooltip: Object.entries(s.exposure_pct_by_etf)
-      .map(([etf, p]) => `${etf}: ${pct(p)}`)
+      .map(([etf, p]) => `${etf}: ${formatPct(p)}`)
       .join(" · "),
   }));
   const body = [section(t("sectors.present"), hbarChart(rows))];
@@ -199,14 +190,14 @@ function renderConcentrationBody(data) {
   const rows = top.map((h) => ({
     label: h.symbol,
     value: h.pct_of_portfolio,
-    display: `${pct(h.pct_of_portfolio, 2)} · ${usd.format(h.total_exposure)}`,
+    display: `${formatPct(h.pct_of_portfolio, 2)} · ${formatUsd(h.total_exposure)}`,
     level: h.portfolio_overweight_level,
     tooltip: h.sector,
   }));
   rows.push({
     label: t("concentration.rest", { count: rest.count }),
     value: rest.pct_of_portfolio,
-    display: `${pct(rest.pct_of_portfolio, 2)} · ${usd.format(rest.total_exposure)}`,
+    display: `${formatPct(rest.pct_of_portfolio, 2)} · ${formatUsd(rest.total_exposure)}`,
     muted: true,
   });
   return [section(t("concentration.top", { count: top.length }), hbarChart(rows))];
@@ -228,7 +219,7 @@ function renderAssetClassBody(data) {
     section(
       t("assetClass.portfolio"),
       stackedBars([{ label: t("assetClass.portfolioRow"), segments: composition }]),
-      legend(composition.map((s) => ({ ...s, display: pct(s.value, 2) }))),
+      legend(composition.map((s) => ({ ...s, display: formatPct(s.value, 2) }))),
     ),
   ];
 
@@ -237,7 +228,7 @@ function renderAssetClassBody(data) {
     .map((etf) => {
       const segments = NON_STOCK_CATEGORIES.map((c) => ({ label: t(c.labelKey), value: etf[c.key], color: c.color }));
       const total = segments.reduce((sum, seg) => sum + seg.value, 0);
-      return { label: etf.etf, segments, total, display: pct(total, 2) };
+      return { label: etf.etf, segments, total, display: formatPct(total, 2) };
     })
     .filter((row) => row.total > 0)
     .sort((x, y) => y.total - x.total);
@@ -259,7 +250,7 @@ const OVERLAP_TOP_HOLDINGS = 10;
 
 function renderOverlapBody(data) {
   const { shared_holdings: shared, overall_overlap_pct: overall } = data.overlap;
-  const body = [el("p", { class: "kpi", text: t("overlap.total", { pct: pct(overall, 2) }) })];
+  const body = [el("p", { class: "kpi", text: t("overlap.total", { pct: formatPct(overall, 2) }) })];
   if (shared.length === 0) {
     body.push(el("p", { class: "muted-text", text: t("overlap.none") }));
     return body;
@@ -270,9 +261,9 @@ function renderOverlapBody(data) {
   const rows = withOverlap.map((e) => ({
     label: e.etf,
     value: e.retained_if_removed_pct,
-    display: pct(e.retained_if_removed_pct, 2),
+    display: formatPct(e.retained_if_removed_pct, 2),
     level: e.above_portfolio_average ? "moderate" : "normal",
-    tooltip: t("overlap.retainedTooltip", { usd: usd.format(e.retained_if_removed_usd) }),
+    tooltip: t("overlap.retainedTooltip", { usd: formatUsd(e.retained_if_removed_usd) }),
   }));
   const retained = section(
     t("overlap.retained"),
@@ -296,7 +287,7 @@ function renderOverlapBody(data) {
   const etfColor = new Map(withOverlap.map((e, i) => [e.etf, seriesColor(i)]));
   const holdingRows = shared.slice(0, OVERLAP_TOP_HOLDINGS).map((h) => ({
     label: h.symbol,
-    tooltip: t("overlap.holdingTooltip", { symbol: h.symbol, usd: usd.format(h.total_exposure) }),
+    tooltip: t("overlap.holdingTooltip", { symbol: h.symbol, usd: formatUsd(h.total_exposure) }),
     segments: Object.entries(h.exposure_pct_by_etf).map(([etf, value]) => ({
       label: etf,
       value,
@@ -318,12 +309,12 @@ function renderOverlapBody(data) {
 }
 
 function peRow(entry) {
-  return [entry.symbol, entry.sector, entry.pe.toFixed(1), pct(entry.pct_of_portfolio, 2)];
+  return [entry.symbol, entry.sector, formatNumber(entry.pe, 1), formatPct(entry.pct_of_portfolio, 2)];
 }
 
 function renderValuationBody(data) {
   const { portfolio_weighted: weighted, pe_distribution: dist, pe_extremes: extremes } = data.valuation;
-  const median = dist.median_pe === null ? t("valuation.notAvailable") : dist.median_pe.toFixed(1);
+  const median = dist.median_pe === null ? t("valuation.notAvailable") : formatNumber(dist.median_pe, 1);
   const headers = [
     { text: t("valuation.colCompany") },
     { text: t("valuation.colSector") },
@@ -334,7 +325,7 @@ function renderValuationBody(data) {
     el("p", {
       class: "kpi",
       text: t("valuation.kpi", {
-        weighted: weighted.pe.toFixed(1),
+        weighted: formatNumber(weighted.pe, 1),
         median,
         withPe: dist.companies_with_pe,
         withoutPe: dist.companies_without_pe,

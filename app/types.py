@@ -76,6 +76,14 @@ class SectorExposure(TypedDict):
     concentration_level: OverweightLevel
 
 
+Language = Literal["es", "en"]
+"""Language of the narrations, chosen per request. Each language has its own
+prompts under `app/narration/prompts/<language>/`."""
+
+DEFAULT_LANGUAGE: Language = "es"
+"""Used when a request does not say: the language the app always narrated in."""
+
+
 NarrationError = Literal["no_data", "llm_error", "empty_response", "narrator_error", "prompt_too_long"]
 """Why a narration has `available: False`: `no_data` (the insight's data was
 missing, no prompt was built), `llm_error` (the Ollama call failed),
@@ -205,9 +213,41 @@ the same ETF can appear in more than one. A new failing external call adds a
 new `code` here; consumers ignore codes they don't know."""
 
 
-class AnalyzeError(TypedDict):
-    """Body (`detail`) of a 502 from `/analyze`."""
+UploadErrorCode = Literal[
+    "empty_file",
+    "invalid_csv",
+    "missing_columns",
+    "invalid_format",
+    "no_positions",
+    "quantity_blank",
+    "quantity_not_positive",
+]
 
+
+class UploadError(TypedDict):
+    """Body (`detail`) of a 400 from `/analyze`: why the upload is unusable.
+
+    `code` is what clients act on (the frontend shows its own text for it, in
+    the user's language); `message` is the same reason in English, for API
+    clients and logs. `line` and `columns` fill in the codes that need them."""
+
+    code: UploadErrorCode
+    message: str
+    line: NotRequired[int]
+    """CSV line (1 = header) of `quantity_blank` and `quantity_not_positive`."""
+    columns: NotRequired[list[str]]
+    """The required columns `missing_columns` did not find."""
+
+
+AnalyzeErrorCode = Literal["market_data_failed", "no_holdings"]
+
+
+class AnalyzeError(TypedDict):
+    """Body (`detail`) of a 502 from `/analyze`.
+
+    Same split as `UploadError`: `code` for clients, `message` in English."""
+
+    code: AnalyzeErrorCode
     message: str
     data_status: NotRequired[DataStatus]
     issues: NotRequired[list[DataIssue]]

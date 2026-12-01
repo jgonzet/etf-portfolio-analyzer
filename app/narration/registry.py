@@ -1,6 +1,6 @@
 """Registry and orchestration for insight narration via the LLM.
 
-Each insight module registers a `narrate(enriched)` function with
+Each insight module registers a `narrate(enriched, language)` function with
 `@register_narrator(name)`. `run_narrations` invokes every registered
 narrator, one insight's Ollama call at a time — sequential for now (see
 docs/DECISIONS.md); isolating failures the same way `generate_narration`
@@ -10,11 +10,11 @@ already isolates a single call's failure.
 import logging
 from typing import Callable
 
-from app.types import LLMAnalysis
+from app.types import Language, LLMAnalysis
 
 logger = logging.getLogger(__name__)
 
-NarratorFn = Callable[[dict], LLMAnalysis]
+NarratorFn = Callable[[dict, Language], LLMAnalysis]
 
 _REGISTRY: dict[str, NarratorFn] = {}
 
@@ -41,8 +41,8 @@ def register_narrator(name: str) -> Callable[[NarratorFn], NarratorFn]:
     return decorator
 
 
-def run_narrations(enriched: dict) -> dict[str, LLMAnalysis]:
-    """Run every registered narrator against `enriched`, keyed by name.
+def run_narrations(enriched: dict, language: Language) -> dict[str, LLMAnalysis]:
+    """Run every registered narrator against `enriched` in `language`, keyed by name.
 
     A narrator that raises doesn't take down the rest: its entry gets a
     synthetic `available: False` result instead, same spirit as a single
@@ -53,7 +53,7 @@ def run_narrations(enriched: dict) -> dict[str, LLMAnalysis]:
 
     for name, narrate in _REGISTRY.items():
         try:
-            result = narrate(enriched)
+            result = narrate(enriched, language)
         except Exception as e:
             logger.warning("Narrator %r failed: %s", name, e)
             results[name] = {

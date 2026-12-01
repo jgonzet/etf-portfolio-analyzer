@@ -1,7 +1,7 @@
 import pandas as pd
 from fastapi import HTTPException
 from typing import cast
-from app.types import Position
+from app.types import Position, UploadError, UploadErrorCode
 
 REQUIRED_COLUMNS = [
     "ticker",
@@ -9,7 +9,9 @@ REQUIRED_COLUMNS = [
 ]
 
 
-def _bad_upload(detail: str) -> HTTPException:
+def _bad_upload(code: UploadErrorCode, message: str, **extra: int | list[str]) -> HTTPException:
+    """Builds the 400 for an unusable upload, with its `UploadError` body."""
+    detail = cast(UploadError, {"code": code, "message": message, **extra})
     return HTTPException(status_code=400, detail=detail)
 
 
@@ -18,9 +20,9 @@ def parse_portfolio(file) -> list[Position]:
     try:
         df = pd.read_csv(file)
     except pd.errors.EmptyDataError:
-        raise _bad_upload("The uploaded file is empty.")
+        raise _bad_upload("empty_file", "The uploaded file is empty.")
     except (UnicodeDecodeError, pd.errors.ParserError):
-        raise _bad_upload("The uploaded file is not a valid UTF-8 CSV.")
+        raise _bad_upload("invalid_csv", "The uploaded file is not a valid UTF-8 CSV.")
 
     df.columns = [
         col.strip().lower()
@@ -34,9 +36,8 @@ def parse_portfolio(file) -> list[Position]:
     ]
 
     if missing_columns:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Missing columns: {missing_columns}"
+        raise _bad_upload(
+            "missing_columns", f"Missing columns: {missing_columns}", columns=missing_columns
         )
 
     df = df[REQUIRED_COLUMNS]
@@ -49,27 +50,23 @@ def parse_portfolio(file) -> list[Position]:
     )
 
     if df["ticker"].isnull().any():
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid portfolio format. Please verify your CSV file."
-        )
+        raise _bad_upload("invalid_format", "Invalid portfolio format. Please verify your CSV file.")
 
     try:
         df["quantity"] = pd.to_numeric(df["quantity"])
     except Exception:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid portfolio format. Please verify your CSV file."
-        )
+        raise _bad_upload("invalid_format", "Invalid portfolio format. Please verify your CSV file.")
 
     if df.empty:
-        raise _bad_upload("The portfolio has no positions.")
+        raise _bad_upload("no_positions", "The portfolio has no positions.")
 
     # CSV line number: +1 for the header, +1 because the index starts at 0.
     for row, quantity in zip(df.index + 2, df["quantity"]):
         if pd.isna(quantity):
-            raise _bad_upload(f"Line {row}: quantity is blank.")
+            raise _bad_upload("quantity_blank", f"Line {row}: quantity is blank.", line=int(row))
         if quantity <= 0:
-            raise _bad_upload(f"Line {row}: quantity must be greater than zero.")
+            raise _bad_upload(
+                "quantity_not_positive", f"Line {row}: quantity must be greater than zero.", line=int(row)
+            )
 
     return cast(list[Position], df.to_dict(orient="records"))

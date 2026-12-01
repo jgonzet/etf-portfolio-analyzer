@@ -171,14 +171,14 @@ def test_generate_narration_does_not_log_truncation_when_the_prompt_fit(
 
 
 def test_run_narrations_marks_a_raising_narrator_and_still_runs_the_others(empty_registry: None) -> None:
-    def failing(enriched: dict) -> LLMAnalysis:
+    def failing(enriched: dict, language: str) -> LLMAnalysis:
         raise ValueError("boom")
 
     ok: LLMAnalysis = {"summary": "fine", "available": True, "prompt": "p"}
     register_narrator("bad")(failing)
-    register_narrator("good")(lambda enriched: ok)
+    register_narrator("good")(lambda enriched, language: ok)
 
-    results = run_narrations({})
+    results = run_narrations({}, "es")
 
     assert results["bad"]["available"] is False
     assert results["bad"]["error"] == "narrator_error"
@@ -189,10 +189,10 @@ def test_run_narrations_marks_a_raising_narrator_and_still_runs_the_others(empty
 def test_run_narrations_passes_through_no_data_and_logs_the_narrator_name(
     empty_registry: None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    register_narrator("empty_insight")(lambda enriched: NO_DATA_ANALYSIS)
+    register_narrator("empty_insight")(lambda enriched, language: NO_DATA_ANALYSIS)
 
     with caplog.at_level("WARNING"):
-        results = run_narrations({})
+        results = run_narrations({}, "es")
 
     assert results["empty_insight"]["error"] == "no_data"
     assert "empty_insight" in caplog.text

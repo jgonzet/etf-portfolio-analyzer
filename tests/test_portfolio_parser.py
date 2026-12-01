@@ -42,23 +42,25 @@ def test_ticker_normalized_to_upper_and_stripped() -> None:
 
 
 @pytest.mark.parametrize(
-    "content, expected_detail",
+    "content, expected_code, expected_message",
     [
-        (b"", "The uploaded file is empty."),
-        (b"\xff\xfe\x00\x80\x81", "The uploaded file is not a valid UTF-8 CSV."),
-        (b"ticker,quantity\n", "The portfolio has no positions."),
-        (b"ticker,quantity\nVOO,\n", "Line 2: quantity is blank."),
-        (b"ticker,quantity\nVOO,0\n", "Line 2: quantity must be greater than zero."),
+        (b"", "empty_file", "The uploaded file is empty."),
+        (b"\xff\xfe\x00\x80\x81", "invalid_csv", "The uploaded file is not a valid UTF-8 CSV."),
+        (b"ticker,quantity\n", "no_positions", "The portfolio has no positions."),
+        (b"ticker,quantity\nVOO,\n", "quantity_blank", "Line 2: quantity is blank."),
+        (b"ticker,quantity\nVOO,0\n", "quantity_not_positive", "Line 2: quantity must be greater than zero."),
         (
             b"ticker,quantity\nVOO,5\nQQQ,-2\n",
+            "quantity_not_positive",
             "Line 3: quantity must be greater than zero.",
         ),
     ],
     ids=["empty", "binary", "header_only", "blank_quantity", "zero_quantity", "negative_quantity"],
 )
-def test_unusable_upload_raises_400_with_reason(content: bytes, expected_detail: str) -> None:
+def test_unusable_upload_raises_400_with_reason(content: bytes, expected_code: str, expected_message: str) -> None:
     with pytest.raises(HTTPException) as exc_info:
         parse_portfolio(io.BytesIO(content))
 
     assert exc_info.value.status_code == 400
-    assert exc_info.value.detail == expected_detail
+    assert exc_info.value.detail["code"] == expected_code
+    assert exc_info.value.detail["message"] == expected_message
