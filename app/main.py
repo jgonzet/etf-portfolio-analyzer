@@ -1,11 +1,13 @@
 import logging
+import os
 from pathlib import Path
 from typing import cast
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.types import Scope
 
 from app.parser.portfolio_parser import (
     parse_portfolio
@@ -19,6 +21,24 @@ from app.types import AnalyzeError, AnalyzeResponse, DataIssue, DataStatus, LLMA
 logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
+# Browsers revalidate the frontend on every load (a cheap 304 when unchanged), so
+# an updated JS/CSS file is never mixed with a stale cached one.
+NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """StaticFiles that tells the browser to revalidate every file before reusing it."""
+
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers.update(NO_CACHE_HEADERS)
+        return response
 
 app = FastAPI()
 
@@ -30,7 +50,7 @@ def health():
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE_HEADERS)
 
 
 @app.post("/analyze")
@@ -85,4 +105,4 @@ def _without_prompts(narration: dict[str, LLMAnalysis]) -> dict[str, LLMAnalysis
     }
 
 
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
