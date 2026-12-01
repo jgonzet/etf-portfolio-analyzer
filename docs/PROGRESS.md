@@ -2,11 +2,11 @@
 
 ## Next
 
-1. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging (first, the light/dark mode switch agreed on 2026-11-30: small, no issue, so the audit covers it)
+1. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging
 
 Item 1 is the last of the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40) and the symbol-suffix fix (#43).
 
-Synced at: cae3fa2
+Synced at: b1a3f1d
 
 Older entries are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); both files are ordered by date.
 
@@ -266,3 +266,42 @@ Decisión registrada en `docs/DECISIONS.md`: "The narration language is chosen p
 ### Issues
 
 - Cerrado por esta unidad: #42.
+
+## 2026-11-30 — Modo claro / oscuro en la página
+
+### Purpose
+
+Poder usar la página con fondo oscuro, a pedido del usuario. Se hizo antes de la auditoría de V0 (#44) para que la auditoría lo cubra. No tiene issue propio.
+
+### Input
+
+La elección del usuario en el selector de tema, o, si nunca eligió, el tema que tiene configurado su sistema.
+
+### Output
+
+- Un selector ☀ | ☾ arriba a la derecha, al lado de "ES | EN", con el tema activo resaltado.
+- Una paleta oscura para toda la página, gráficos incluidos.
+
+### Logic
+
+1. `app/static/theme.js` se carga en el `<head>`, antes de que se dibuje la página: toma el tema guardado en el navegador o, si no hay, el del sistema, y lo marca en la página (`data-theme` en `<html>`). Así no hay un parpadeo del tema equivocado al cargar.
+2. `style.css` define los mismos colores con nombre dos veces: la paleta clara de siempre y una oscura, que reemplaza a la clara cuando la página está marcada como oscura. Como las tarjetas y los gráficos ya usaban esos nombres, no hubo que tocarlos.
+3. El selector cambia la marca y guarda la elección.
+
+### Important assumptions
+
+- Mismo criterio que el idioma (entrada anterior del 2026-11-30): la elección guardada manda; si no hay, se sigue al sistema. Si el sistema cambia de tema con la página abierta, la página no se entera hasta recargarla.
+- El modo oscuro es una segunda paleta de los mismos colores con nombre, no una hoja de estilos aparte.
+- En la paleta oscura se aclararon los colores de los gráficos que se perdían sobre fondo oscuro; el más notorio, el gris azulado de la serie 5.
+- El borde de los avisos y los campos de la carga a mano pasaron a usar la paleta (antes tenían colores fijos o los del navegador). `color-scheme` hace que el navegador dibuje en oscuro los controles propios, como el botón de elegir archivo.
+- En oscuro, el texto blanco del botón principal sobre el azul tiene menos contraste que en claro. Se lee y se dejó así.
+- `scripts/frontend_check.py` guarda el tema claro antes de abrir la página, igual que el idioma.
+
+### Location
+
+`app/static/theme.js` (nuevo), `app/static/style.css`, `app/static/index.html`, `app/static/i18n.js` (textos del selector y tooltips con `data-i18n-title`), `scripts/frontend_check.py`: `b1a3f1d`.
+
+### Tests
+
+- Sin cambios en Python. `scripts/frontend_check.py`, contra Yahoo y Ollama reales, OK: además de lo que ya cubría, verifica que la página arranca en claro y que el selector aplica, guarda y marca el oscuro.
+- Lo visual se revisó con capturas de Chrome sin interfaz de la página entera en oscuro, con la captura del portafolio de ejemplo, y del encabezado en los dos temas. El usuario lo probó en su navegador.

@@ -137,6 +137,8 @@ The exact shape of each field, and the reasoning behind each analysis: `docs/INS
 
 An ES | EN switch at the top changes the page's texts, its number format and the language of the next analysis' narrations. The page starts in the language chosen on the last visit or, failing that, the browser's. All interface texts live in `app/static/i18n.js`, one dictionary per language.
 
+A ☀ | ☾ switch next to it toggles a light and a dark theme. Like the language, the page starts in the theme chosen on the last visit or, failing that, the system's.
+
 ## Known limitations
 
 - Yahoo Finance only gives the top 10 holdings of each ETF. In the sample, those cover 47% of the money; the rest is invisible to the analysis. Sector percentages are over the covered part; the overlap and each company's weight are over the whole portfolio. A broad ETF (thousands of companies) is mostly outside its top 10, so real overlap can be higher than shown.
@@ -166,7 +168,7 @@ CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml
 
 ### Frontend check
 
-`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload in both languages, the language switch, and a full analysis in English of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice, then switches back to Spanish. Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
+`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload in both languages, the light/dark and language switches, and a full analysis in English of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice, then switches back to Spanish. Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
 
 ### Capturing and previewing
 
