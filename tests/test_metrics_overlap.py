@@ -236,3 +236,16 @@ def test_compute_above_portfolio_average_is_false_when_exactly_at_the_baseline()
     result = compute(ctx)
 
     assert result["overlap_by_etf"][0]["above_portfolio_average"] is False
+
+
+def test_compute_shared_holdings_are_sorted_by_total_exposure_descending() -> None:
+    weighted = [
+        make_exposure("MSFT", "Technology", 100.0, {"VOO": 60.0, "QQQ": 40.0}),
+        make_exposure("NVDA", "Technology", 900.0, {"VOO": 500.0, "QQQ": 400.0}),
+        make_exposure("AMZN", "Consumer Cyclical", 300.0, {"VOO": 200.0, "QQQ": 100.0}),
+    ]
+    ctx = make_context(weighted, {"VOO": 5000.0, "QQQ": 2000.0})
+
+    result = compute(ctx)
+
+    assert [h["symbol"] for h in result["overlap"]["shared_holdings"]] == ["NVDA", "AMZN", "MSFT"]
