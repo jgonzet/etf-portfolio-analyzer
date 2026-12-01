@@ -64,7 +64,7 @@ const STRINGS = {
     "narration.unavailable.prompt_too_long": "La narración no está disponible: los datos no entran en el contexto del modelo.",
 
     "sectors.title": "Exposición por sector",
-    "sectors.present": "Sectores presentes (% del portfolio)",
+    "sectors.present": "Sectores presentes (% de lo visible: las 10 mayores empresas de cada ETF)",
     "sectors.missing": "Sectores sin exposición",
 
     "concentration.title": "Concentración",
@@ -164,7 +164,7 @@ const STRINGS = {
     "narration.unavailable.prompt_too_long": "The narration is not available: the data does not fit in the model's context.",
 
     "sectors.title": "Sector exposure",
-    "sectors.present": "Sectors present (% of the portfolio)",
+    "sectors.present": "Sectors present (% of the visible part: each ETF's top 10 holdings)",
     "sectors.missing": "Sectors with no exposure",
 
     "concentration.title": "Concentration",
