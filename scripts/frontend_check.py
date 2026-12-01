@@ -8,7 +8,8 @@ Covers the browser-side paths the dev mode skips: form validation and a 400
 from the backend in Spanish, the light/dark switch, the language switch, the same 400 in English,
 and a full /analyze run in English (sample portfolio plus an invalid ticker,
 so the data-issues notice shows), then switching back to Spanish with those
-English narrations on screen. The page always starts in Spanish and light
+English narrations on screen (sector names translated), and finally a
+rejected upload that must clear those results. The page always starts in Spanish and light
 (the harness saves those choices first). Hits real yfinance/Ollama, like the smoke test.
 
 Needs Google Chrome or Chromium on PATH. Usage: uv run python scripts/frontend_check.py
@@ -159,7 +160,16 @@ async function run() {
     values: [...doc.querySelectorAll("#cards .hbar-value")].map((s) => s.textContent),
     narrations: [...doc.querySelectorAll("#cards .card .narration")].map((p) => p.textContent),
     languageNotice: visibleNotice(doc),
+    sectorLabels: [...doc.querySelectorAll("#cards .card:first-child .hbar-label")].map((s) => s.textContent),
   };
+
+  // A failed analysis must not leave the previous one's results on screen.
+  setCsvFile(win, "ticker,quantity\\nVOO,0\\n");
+  const failed = await submitAndWait(win);
+  failed.cards = doc.querySelectorAll("#cards .card").length;
+  failed.issues = doc.querySelectorAll("#data-issues li").length;
+  failed.languageNotice = visibleNotice(doc);
+  out.failAfterRun = failed;
 
   document.getElementById("result").textContent = JSON.stringify(out);
 }
@@ -282,6 +292,22 @@ def _run_checks(result: dict) -> list[str]:
     _check(
         back["languageNotice"] is not None and "inglés" in back["languageNotice"],
         f"afterSwitchBack: no notice that the narrations are in English: {back['languageNotice']!r}",
+        failures,
+    )
+    _check(
+        "Tecnología" in back["sectorLabels"],
+        f"afterSwitchBack: sector names not in Spanish: {back['sectorLabels']}",
+        failures,
+    )
+
+    failed = result["failAfterRun"]
+    _check(
+        failed["error"] == "Línea 2: la quantity tiene que ser mayor que cero."
+        and not failed["resultsVisible"]
+        and failed["cards"] == 0
+        and failed["issues"] == 0
+        and failed["languageNotice"] is None,
+        f"failAfterRun: the previous analysis is still on screen after a failed one: {failed}",
         failures,
     )
     _check(any(INVALID_TICKER in issue for issue in full["issues"]), f"fullRun: invalid ticker not in issues: {full['issues']}", failures)

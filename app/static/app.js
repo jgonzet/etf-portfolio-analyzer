@@ -234,6 +234,16 @@ function renderResults(data, narrationLanguage) {
   results.hidden = false;
 }
 
+function clearResults() {
+  shownData = null;
+  shownNarrationLanguage = null;
+  results.hidden = true;
+  devBanner.hidden = true;
+  renderNarrationLanguageNotice();
+  issuesBox.replaceChildren();
+  cardsBox.replaceChildren();
+}
+
 async function loadDevCapture() {
   try {
     const response = await fetch(DEV_CAPTURE_URL);
@@ -264,6 +274,10 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  // A new analysis replaces the one on screen: while it runs, or if it fails,
+  // the previous portfolio's cards must not pass for this one's.
+  clearResults();
+
   const body = new FormData();
   body.append("file", payload);
   const requestLanguage = LANG;
@@ -284,7 +298,6 @@ form.addEventListener("submit", async (event) => {
       return;
     }
 
-    devBanner.hidden = true;
     renderResults(data, requestLanguage);
   } catch (err) {
     showError(t("error.network", { message: err.message }));
