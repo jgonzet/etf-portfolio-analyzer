@@ -104,7 +104,7 @@ Every setting is an environment variable with a default; none is required.
 
 ### The portfolio CSV
 
-Two columns, `ticker` and `quantity`, one row per ETF. Quantities can be fractional. An empty or unreadable file, a missing column, a blank ticker, or a quantity that is blank, not a number, zero or negative is rejected with a `400` that says what is wrong (and, for a bad quantity, on which line): its `detail` carries a `code` and an English `message`, and the web page shows its own text for each code.
+Two columns, `ticker` and `quantity`, one row per ETF. Quantities can be fractional. An empty or unreadable file, a missing or repeated column (headers are compared ignoring case and spaces), a blank ticker, or a quantity that is blank, not a number, infinite, zero or negative is rejected with a `400` that says what is wrong (and, for a blank ticker or a bad quantity, on which line): its `detail` carries a `code` and an English `message`, and the web page shows its own text for each code.
 
 ### The response
 
