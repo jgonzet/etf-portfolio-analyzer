@@ -1,9 +1,11 @@
 import io
+from typing import cast
 
 import pytest
 from fastapi import HTTPException
 
 from app.parser.portfolio_parser import parse_portfolio
+from app.types import UploadError
 
 
 def csv_file(text: str) -> io.StringIO:
@@ -62,5 +64,7 @@ def test_unusable_upload_raises_400_with_reason(content: bytes, expected_code: s
         parse_portfolio(io.BytesIO(content))
 
     assert exc_info.value.status_code == 400
-    assert exc_info.value.detail["code"] == expected_code
-    assert exc_info.value.detail["message"] == expected_message
+    # Starlette types `detail` as str; the parser puts an `UploadError` there.
+    detail = cast(UploadError, exc_info.value.detail)
+    assert detail["code"] == expected_code
+    assert detail["message"] == expected_message
