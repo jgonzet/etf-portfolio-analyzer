@@ -9,26 +9,24 @@
 <body>
   <main>
     <h1>ETF Portfolio Analyzer</h1>
-    <p class="lead">
-      Cargá tu portfolio de ETFs y obtené la exposición real agregada por sector,
-      con el overlap entre ETFs ya contemplado.
-    </p>
+    <p class="lead" data-i18n="page.lead"></p>
 
     <form id="portfolio-form">
       <div class="mode-switch" role="tablist">
         <label>
           <input type="radio" name="mode" value="csv" checked />
-          Subir CSV
+          <span data-i18n="form.modeCsv"></span>
         </label>
         <label>
           <input type="radio" name="mode" value="manual" />
-          Cargar a mano
+          <span data-i18n="form.modeManual"></span>
         </label>
       </div>
 
       <section id="csv-panel" class="panel">
-        <label for="csv-file">Archivo CSV con columnas <code>ticker</code> y <code>quantity</code></label>
+        <label for="csv-file"><span data-i18n="form.csvLabel"></span> <code>ticker</code>, <code>quantity</code></label>
         <input type="file" id="csv-file" accept=".csv,text/csv" />
+        <p class="hint" data-i18n="form.sampleHint"></p>
       </section>
 
       <section id="manual-panel" class="panel" hidden>
@@ -37,40 +35,29 @@
             <tr>
               <th>ticker</th>
               <th>quantity</th>
-              <th aria-label="acciones"></th>
+              <th data-i18n-aria="form.actions"></th>
             </tr>
           </thead>
           <tbody></tbody>
         </table>
-        <button type="button" id="add-row" class="secondary">+ fila</button>
+        <button type="button" id="add-row" class="secondary" data-i18n="form.addRow"></button>
       </section>
 
-      <button type="submit" id="submit-btn">Analizar</button>
+      <button type="submit" id="submit-btn" data-i18n="form.submit"></button>
     </form>
 
     <p id="status" role="status" hidden></p>
     <p id="error" class="error" role="alert" hidden></p>
 
     <section id="results" hidden>
-      <h2>Exposición por sector</h2>
-      <table id="sectors-table">
-        <thead>
-          <tr>
-            <th>Sector</th>
-            <th class="num">%</th>
-            <th class="num">Exposición (USD)</th>
-            <th>ETFs</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-
-      <h2>Análisis</h2>
-      <p id="analysis-unavailable" class="notice" hidden></p>
-      <pre id="analysis-summary"></pre>
+      <p id="dev-banner" class="notice" data-i18n="dev.banner" hidden></p>
+      <div id="data-issues"></div>
+      <div id="cards"></div>
     </section>
   </main>
 
+  <script src="/static/i18n.js"></script>
+  <script src="/static/cards.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

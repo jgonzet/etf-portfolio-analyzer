@@ -10,15 +10,13 @@ const submitBtn = document.getElementById("submit-btn");
 const statusEl = document.getElementById("status");
 const errorEl = document.getElementById("error");
 const results = document.getElementById("results");
-const sectorsBody = document.querySelector("#sectors-table tbody");
-const analysisSummary = document.getElementById("analysis-summary");
-const analysisUnavailable = document.getElementById("analysis-unavailable");
+const issuesBox = document.getElementById("data-issues");
+const cardsBox = document.getElementById("cards");
+const devBanner = document.getElementById("dev-banner");
 
-const usd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 2,
-});
+// `?dev=1` loads a saved /analyze response instead of calling the backend
+// (see scripts/dev_capture.py), so the cards can be tuned without waiting on the LLM.
+const DEV_CAPTURE_URL = "/static/dev/capture.json";
 
 function currentMode() {
   return form.querySelector('input[name="mode"]:checked').value;
@@ -71,6 +69,8 @@ function addManualRow(ticker = "", quantity = "") {
 
 addRowBtn.addEventListener("click", () => addManualRow());
 
+applyStaticStrings();
+
 for (let i = 0; i < 3; i += 1) addManualRow();
 syncPanels();
 
@@ -82,12 +82,12 @@ function buildCsvFromTable() {
     const quantity = qtyInput.value.trim();
     if (!ticker && !quantity) continue;
     if (!ticker || !quantity) {
-      throw new Error("Cada fila cargada necesita ticker y quantity.");
+      throw new Error(t("form.errorRowIncomplete"));
     }
     rows.push(`${ticker},${quantity}`);
   }
   if (rows.length === 0) {
-    throw new Error("Cargá al menos una fila con ticker y quantity.");
+    throw new Error(t("form.errorNoRows"));
   }
   return `ticker,quantity\n${rows.join("\n")}\n`;
 }
@@ -95,7 +95,7 @@ function buildCsvFromTable() {
 function getPayloadFile() {
   if (currentMode() === "csv") {
     const file = csvInput.files[0];
-    if (!file) throw new Error("Elegí un archivo CSV.");
+    if (!file) throw new Error(t("form.errorNoFile"));
     return file;
   }
   const csv = buildCsvFromTable();
@@ -114,43 +114,83 @@ function clearMessages() {
   statusEl.textContent = "";
 }
 
-function renderSectors(sectors) {
-  sectorsBody.replaceChildren();
-  const sorted = [...sectors].sort((a, b) => b.percent - a.percent);
-  for (const s of sorted) {
-    const tr = document.createElement("tr");
-
-    const sector = document.createElement("td");
-    sector.textContent = s.sector;
-
-    const percent = document.createElement("td");
-    percent.className = "num";
-    percent.textContent = `${s.percent.toFixed(2)}%`;
-
-    const exposure = document.createElement("td");
-    exposure.className = "num";
-    exposure.textContent = usd.format(s.total_exposure);
-
-    const etfs = document.createElement("td");
-    etfs.textContent = Object.keys(s.exposure_by_etf).join(", ");
-
-    tr.append(sector, percent, exposure, etfs);
-    sectorsBody.appendChild(tr);
+function issueText(issue) {
+  switch (issue.code) {
+    case "etf_excluded": {
+      const reasonKey = `issues.reason.${issue.reason}`;
+      const reason = t(reasonKey) === reasonKey ? issue.reason : t(reasonKey);
+      return t("issues.excluded", { etf: issue.etf, reason });
+    }
+    case "dataset_omitted":
+      return t("issues.datasetOmitted", { etf: issue.etf, dataset: issue.dataset });
+    case "stale_cache":
+      return t("issues.staleCache", { etf: issue.etf, dataset: issue.dataset, days: issue.age_days });
+    default:
+      return t("issues.unknown", { etf: issue.etf, code: issue.code });
   }
 }
 
-function renderAnalysis(analysis) {
-  if (analysis.available) {
-    analysisUnavailable.hidden = true;
-    analysisUnavailable.textContent = "";
-    analysisSummary.hidden = false;
-    analysisSummary.textContent = analysis.summary;
-  } else {
-    analysisSummary.hidden = true;
-    analysisSummary.textContent = "";
-    analysisUnavailable.hidden = false;
-    analysisUnavailable.textContent = analysis.summary;
+function renderIssues(dataStatus, issues) {
+  issuesBox.replaceChildren();
+  if (dataStatus !== "degraded" || issues.length === 0) return;
+  const list = el("ul", {}, ...issues.map((issue) => el("li", { text: issueText(issue) })));
+  issuesBox.appendChild(
+    el("div", { class: "notice" }, el("strong", { text: t("issues.title") }), list),
+  );
+}
+
+function buildCard(card, data) {
+  const frame = el("article", { class: "card" }, el("h2", { text: t(card.titleKey) }));
+
+  const metricsStatus = data.metrics_status[card.metricsKey];
+  if (metricsStatus && metricsStatus.available === false) {
+    frame.appendChild(el("p", { class: "notice", text: t("card.noData") }));
+    return frame;
   }
+
+  frame.append(...card.render(data));
+
+  const narration = data.narration[card.narrationKey];
+  if (narration) {
+    frame.appendChild(
+      el("p", { class: narration.available ? "narration" : "notice", text: narration.summary }),
+    );
+  }
+  return frame;
+}
+
+function renderResults(data) {
+  renderIssues(data.data_status, data.issues);
+  cardsBox.replaceChildren();
+  for (const card of INSIGHT_CARDS) {
+    try {
+      cardsBox.appendChild(buildCard(card, data));
+    } catch (err) {
+      // One broken card must not take the others down.
+      const frame = el("article", { class: "card" }, el("h2", { text: t(card.titleKey) }));
+      frame.appendChild(el("p", { class: "error", text: t("card.renderError", { message: err.message }) }));
+      cardsBox.appendChild(frame);
+    }
+  }
+  results.hidden = false;
+}
+
+async function loadDevCapture() {
+  try {
+    const response = await fetch(DEV_CAPTURE_URL);
+    if (!response.ok) {
+      showError(t("dev.noCapture", { status: response.status }));
+      return;
+    }
+    devBanner.hidden = false;
+    renderResults(await response.json());
+  } catch (err) {
+    showError(t("dev.error", { message: err.message }));
+  }
+}
+
+if (new URLSearchParams(window.location.search).get("dev") === "1") {
+  loadDevCapture();
 }
 
 form.addEventListener("submit", async (event) => {
@@ -170,23 +210,22 @@ form.addEventListener("submit", async (event) => {
 
   submitBtn.disabled = true;
   statusEl.hidden = false;
-  statusEl.textContent = "Analizando… (la primera llamada puede tardar si el modelo está frío)";
+  statusEl.textContent = t("status.analyzing");
 
   try {
     const response = await fetch("/analyze", { method: "POST", body });
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const detail = data && data.detail ? data.detail : `Error ${response.status}`;
+      const detail = data && data.detail ? data.detail : t("error.http", { status: response.status });
       showError(typeof detail === "string" ? detail : JSON.stringify(detail));
       return;
     }
 
-    renderSectors(data.sectors);
-    renderAnalysis(data.analysis);
-    results.hidden = false;
+    devBanner.hidden = true;
+    renderResults(data);
   } catch (err) {
-    showError(`No se pudo contactar la API: ${err.message}`);
+    showError(t("error.network", { message: err.message }));
   } finally {
     submitBtn.disabled = false;
     statusEl.hidden = true;
