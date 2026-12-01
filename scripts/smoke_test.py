@@ -8,9 +8,10 @@ down. Hits real yfinance/Ollama — no mocks — since the
 point is to catch pipeline regressions that unit tests, which mock the
 fetch layer, wouldn't.
 
-Usage: uv run python scripts/smoke_test.py
+Usage: uv run python scripts/smoke_test.py [--language es|en]  (default es)
 """
 
+import argparse
 import json
 import mimetypes
 import os
@@ -70,12 +71,18 @@ def wait_for_health() -> None:
     raise SmokeTestFailure(f"Server didn't respond on {BASE_URL}/health within {STARTUP_TIMEOUT_SECONDS}s")
 
 
-def post_analyze(csv_path: Path) -> dict:
+def post_analyze(csv_path: Path, language: str | None = None) -> dict:
+    """POST the CSV to /analyze; without `language`, the field is omitted and the server default applies."""
     boundary = uuid.uuid4().hex
     csv_bytes = csv_path.read_bytes()
     content_type = mimetypes.guess_type(csv_path.name)[0] or "text/csv"
 
-    body = (
+    language_part = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n{language}\r\n'.encode()
+        if language is not None
+        else b""
+    )
+    body = language_part + (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="file"; filename="{csv_path.name}"\r\n'
         f"Content-Type: {content_type}\r\n\r\n"
@@ -101,7 +108,7 @@ class HealthProbes(TypedDict):
     latencies: list[float]
 
 
-def post_analyze_probing_health(csv_path: Path) -> tuple[dict, HealthProbes]:
+def post_analyze_probing_health(csv_path: Path, language: str) -> tuple[dict, HealthProbes]:
     """POST /analyze in a thread and call /health repeatedly until it returns.
 
     Shows whether the server stays responsive while /analyze fetches market data.
@@ -111,7 +118,7 @@ def post_analyze_probing_health(csv_path: Path) -> tuple[dict, HealthProbes]:
 
     def run() -> None:
         try:
-            result["response"] = post_analyze(csv_path)
+            result["response"] = post_analyze(csv_path, language)
         except BaseException as exc:
             errors.append(exc)
 
@@ -244,6 +251,10 @@ def _check_runs_log(path: Path, response: dict) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="End-to-end smoke test for POST /analyze.")
+    parser.add_argument("--language", choices=["es", "en"], default="es", help="narration language (default es)")
+    args = parser.parse_args()
+
     csv_path = SAMPLE_CSV
     _check(csv_path.exists(), f"Sample CSV not found at {csv_path}")
 
@@ -255,8 +266,8 @@ def main() -> int:
     try:
         with running_server({"RUNS_LOG_PATH": str(runs_log)}) as server:
             wait_for_health()
-            print(f"Server up. POSTing {csv_path.name} to /analyze ...")
-            response, probes = post_analyze_probing_health(csv_path)
+            print(f"Server up. POSTing {csv_path.name} to /analyze (language={args.language}) ...")
+            response, probes = post_analyze_probing_health(csv_path, args.language)
             _check_health_stayed_responsive(probes)
             _run_checks(response)
             _check_runs_log(runs_log, response)
