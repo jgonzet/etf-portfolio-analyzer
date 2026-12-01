@@ -165,7 +165,7 @@ function section(title, ...content) {
 
 function renderSectorsBody(data) {
   const rows = data.sectors.map((s) => ({
-    label: s.sector,
+    label: sectorName(s.sector),
     value: s.percent,
     display: formatPct(s.percent, 2),
     level: s.concentration_level,
@@ -178,7 +178,7 @@ function renderSectorsBody(data) {
     body.push(
       section(
         t("sectors.missing"),
-        el("div", { class: "chips" }, ...data.missing_sectors.map((s) => el("span", { class: "chip", text: s }))),
+        el("div", { class: "chips" }, ...data.missing_sectors.map((s) => el("span", { class: "chip", text: sectorName(s) }))),
       ),
     );
   }
@@ -192,7 +192,7 @@ function renderConcentrationBody(data) {
     value: h.pct_of_portfolio,
     display: `${formatPct(h.pct_of_portfolio, 2)} · ${formatUsd(h.total_exposure)}`,
     level: h.portfolio_overweight_level,
-    tooltip: h.sector,
+    tooltip: sectorName(h.sector),
   }));
   rows.push({
     label: t("concentration.rest", { count: rest.count }),
@@ -309,7 +309,7 @@ function renderOverlapBody(data) {
 }
 
 function peRow(entry) {
-  return [entry.symbol, entry.sector, formatNumber(entry.pe, 1), formatPct(entry.pct_of_portfolio, 2)];
+  return [entry.symbol, sectorName(entry.sector), formatNumber(entry.pe, 1), formatPct(entry.pct_of_portfolio, 2)];
 }
 
 function renderValuationBody(data) {

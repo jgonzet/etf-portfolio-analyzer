@@ -54,8 +54,28 @@ const STRINGS = {
     "issues.reason.not_found": "el ticker no existe o fue dado de baja: corregilo o reemplazalo",
     "issues.reason.fetch_error": "falló la descarga: probá de nuevo en un rato",
     "issues.reason.no_holdings": "el proveedor no devolvió holdings",
-    "issues.datasetOmitted": '{etf}: no se pudo obtener "{dataset}", así que algunas métricas cubren menos ETFs.',
-    "issues.staleCache": '{etf}: se usaron datos guardados de hace {days} días de "{dataset}".',
+    "issues.datasetOmitted": "{etf}: no se pudo obtener {dataset}, así que algunas métricas cubren menos ETFs.",
+    "issues.profilesOmitted":
+      '{etf}: no se pudo obtener el sector y el P/E de algunas de sus empresas; aparecen como "No disponible".',
+    "issues.staleCache": "{etf}: para {dataset} se usaron datos guardados de hace {days} días.",
+    "issues.dataset.holdings": "las holdings",
+    "issues.dataset.asset_classes": "las clases de activo",
+    "issues.dataset.equity_holdings": "el P/E",
+    "issues.dataset.company_profiles": "el sector y el P/E de sus empresas",
+
+    "sector.Basic Materials": "Materiales básicos",
+    "sector.Communication Services": "Servicios de comunicación",
+    "sector.Consumer Cyclical": "Consumo cíclico",
+    "sector.Consumer Defensive": "Consumo defensivo",
+    "sector.Energy": "Energía",
+    "sector.Financial Services": "Servicios financieros",
+    "sector.Healthcare": "Salud",
+    "sector.Industrials": "Industria",
+    "sector.Real Estate": "Inmobiliario",
+    "sector.Technology": "Tecnología",
+    "sector.Utilities": "Servicios públicos",
+    "sector.Unknown": "Sin sector",
+    "sector.Unavailable": "No disponible",
     "issues.unknown": "{etf}: {code}",
 
     "card.noData": "No hay datos para este análisis.",
@@ -157,8 +177,28 @@ const STRINGS = {
     "issues.reason.not_found": "the ticker does not exist or was delisted: fix or replace it",
     "issues.reason.fetch_error": "the download failed: try again in a while",
     "issues.reason.no_holdings": "the provider returned no holdings",
-    "issues.datasetOmitted": '{etf}: could not get "{dataset}", so some metrics cover fewer ETFs.',
-    "issues.staleCache": '{etf}: used saved "{dataset}" data from {days} days ago.',
+    "issues.datasetOmitted": "{etf}: could not get {dataset}, so some metrics cover fewer ETFs.",
+    "issues.profilesOmitted":
+      '{etf}: could not get the sector and P/E of some of its companies; they show as "Unavailable".',
+    "issues.staleCache": "{etf}: used saved data from {days} days ago for {dataset}.",
+    "issues.dataset.holdings": "its holdings",
+    "issues.dataset.asset_classes": "its asset classes",
+    "issues.dataset.equity_holdings": "its P/E",
+    "issues.dataset.company_profiles": "the sector and P/E of its companies",
+
+    "sector.Basic Materials": "Basic Materials",
+    "sector.Communication Services": "Communication Services",
+    "sector.Consumer Cyclical": "Consumer Cyclical",
+    "sector.Consumer Defensive": "Consumer Defensive",
+    "sector.Energy": "Energy",
+    "sector.Financial Services": "Financial Services",
+    "sector.Healthcare": "Healthcare",
+    "sector.Industrials": "Industrials",
+    "sector.Real Estate": "Real Estate",
+    "sector.Technology": "Technology",
+    "sector.Utilities": "Utilities",
+    "sector.Unknown": "Unknown",
+    "sector.Unavailable": "Unavailable",
     "issues.unknown": "{etf}: {code}",
 
     "card.noData": "There is no data for this analysis.",
@@ -250,6 +290,13 @@ function t(key, params = {}) {
   const text = STRINGS[LANG][key];
   if (text === undefined) return key; // a missing key shows itself instead of breaking the page
   return text.replace(/\{(\w+)\}/g, (slot, name) => (name in params ? String(params[name]) : slot));
+}
+
+/** A provider sector name in the current language; a name not in the dictionary is shown as it comes. */
+function sectorName(name) {
+  const key = `sector.${name}`;
+  const text = t(key);
+  return text === key ? name : text;
 }
 
 /** `value` with exactly `digits` decimals, in the current language's format. */

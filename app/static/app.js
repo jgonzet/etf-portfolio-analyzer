@@ -135,6 +135,13 @@ function clearMessages() {
   statusEl.textContent = "";
 }
 
+/** A dataset code from `issues` as words in the current language; an unknown code is shown as it comes. */
+function datasetName(dataset) {
+  const key = `issues.dataset.${dataset}`;
+  const text = t(key);
+  return text === key ? dataset : text;
+}
+
 function issueText(issue) {
   switch (issue.code) {
     case "etf_excluded": {
@@ -143,9 +150,10 @@ function issueText(issue) {
       return t("issues.excluded", { etf: issue.etf, reason });
     }
     case "dataset_omitted":
-      return t("issues.datasetOmitted", { etf: issue.etf, dataset: issue.dataset });
+      if (issue.dataset === "company_profiles") return t("issues.profilesOmitted", { etf: issue.etf });
+      return t("issues.datasetOmitted", { etf: issue.etf, dataset: datasetName(issue.dataset) });
     case "stale_cache":
-      return t("issues.staleCache", { etf: issue.etf, dataset: issue.dataset, days: issue.age_days });
+      return t("issues.staleCache", { etf: issue.etf, dataset: datasetName(issue.dataset), days: issue.age_days });
     default:
       return t("issues.unknown", { etf: issue.etf, code: issue.code });
   }
