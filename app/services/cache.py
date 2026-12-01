@@ -5,6 +5,7 @@ implementation here can later be swapped for SQLite / Redis / a containerized
 DB without touching the market-data layer.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -54,7 +55,9 @@ class JsonFileCache:
 
     Safe to share between threads: `set` holds a lock while it updates the store
     and rewrites the file, so concurrent writes can't lose entries. Reads take no
-    lock; a single-key dict lookup is atomic.
+    lock; a single-key dict lookup is atomic. A `set` whose file write fails
+    undoes its change in memory before re-raising, so one bad value or a full
+    disk can't make every later write fail too.
     """
 
     def __init__(self, path: Path, ttl_seconds: float) -> None:
@@ -85,7 +88,8 @@ class JsonFileCache:
                 json.dump(self._store, fh, default=_json_safe)
             os.replace(tmp, self._path)
         except BaseException:
-            os.unlink(tmp)
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)
             raise
 
     def _is_stale(self, entry: _Entry) -> bool:
@@ -112,5 +116,13 @@ class JsonFileCache:
 
     def set(self, key: str, value: Any) -> None:
         with self._write_lock:
+            previous = self._store.get(key)
             self._store[key] = {"value": value, "ts": time.time()}
-            self._flush()
+            try:
+                self._flush()
+            except BaseException:
+                if previous is None:
+                    del self._store[key]
+                else:
+                    self._store[key] = previous
+                raise

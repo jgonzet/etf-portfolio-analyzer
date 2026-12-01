@@ -405,3 +405,44 @@ def test_shared_getter_cache_disabled_never_touches_cache_files(
     assert get("VOO", []) == value
     assert calls == ["VOO", "VOO"]
     assert list(isolated_cache.iterdir()) == []
+
+
+class _UnwritableCache(JsonFileCache):
+    """A cache whose every write fails, as with a full disk."""
+
+    def set(self, key: str, value: object) -> None:
+        raise OSError("No space left on device")
+
+
+@pytest.mark.parametrize("getter,fetcher,filename,value", _SHARED_GETTERS, ids=_SHARED_IDS)
+def test_shared_getter_returns_the_fetched_value_when_caching_it_fails(
+    isolated_cache: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    getter: str,
+    fetcher: str,
+    filename: str,
+    value: object,
+) -> None:
+    cache_attr = {"get_etf_holdings": "_holdings_cache", "get_asset_classes": "_asset_classes_cache",
+                  "get_equity_holdings": "_equity_holdings_cache"}[getter]
+    monkeypatch.setattr(market_data, cache_attr, _UnwritableCache(isolated_cache / filename, 60))
+    monkeypatch.setattr(provider, fetcher, lambda ticker: value)
+    issues: list[DataIssue] = []
+
+    with caplog.at_level(logging.WARNING):
+        assert getattr(market_data, getter)("VOO", issues) == value
+
+    assert issues == []
+    assert "Could not cache VOO" in caplog.text
+
+
+def test_get_company_profile_returns_the_fetched_profile_when_caching_it_fails(
+    isolated_cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        market_data, "_company_profile_cache", _UnwritableCache(isolated_cache / "company_profiles.json", 60)
+    )
+    monkeypatch.setattr(provider, "fetch_company_profile", lambda symbol: {"sector": "Technology", "pe": 30.0})
+
+    assert market_data.get_company_profile("NVDA", "VOO", []) == {"sector": "Technology", "pe": 30.0}

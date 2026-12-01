@@ -53,6 +53,14 @@ def _stale_copy(
     return stale
 
 
+def _store(cache: CacheBackend, key: str, value: object) -> None:
+    """Save `value` in `cache`; a failed write is only logged, since the caller already has the value."""
+    try:
+        cache.set(key, value)
+    except Exception:
+        logger.warning("Could not cache %s; serving it uncached", key, exc_info=True)
+
+
 def get_company_profile(symbol: str, etf: str, issues: list[DataIssue]) -> CompanyProfile:
     """Return a symbol's sector and trailing P/E, cached on disk together
     (same underlying yfinance call), for a holding of `etf`. On failure with
@@ -77,7 +85,7 @@ def get_company_profile(symbol: str, etf: str, issues: list[DataIssue]) -> Compa
         return {"sector": UNAVAILABLE_SECTOR, "pe": None}
 
     if CACHE_ENABLED:
-        _company_profile_cache.set(symbol, profile)
+        _store(_company_profile_cache, symbol, profile)
     return profile
 
 
@@ -110,7 +118,7 @@ def _cached_fetch(
         raise
 
     if CACHE_ENABLED:
-        cache.set(key, value)
+        _store(cache, key, value)
     return value
 
 

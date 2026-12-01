@@ -149,3 +149,24 @@ def test_concurrent_sets_keep_every_entry_in_memory_and_on_disk(tmp_path: Path) 
     assert errors == []
     assert all(cache.get(key) == payload for key in keys)
     assert all(reloaded.get(key) == payload for key in keys)
+
+
+def test_a_set_that_cannot_be_written_leaves_no_trace_and_later_sets_still_work(tmp_path: Path) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=60)
+
+    with pytest.raises(TypeError):
+        cache.set("BAD", object())
+
+    assert cache.get("BAD") is None
+    cache.set("VOO", "tech")
+    assert json.loads((tmp_path / "c.json").read_text(encoding="utf-8"))["VOO"]["value"] == "tech"
+
+
+def test_a_failed_overwrite_keeps_the_previous_value(tmp_path: Path) -> None:
+    cache = JsonFileCache(tmp_path / "c.json", ttl_seconds=60)
+    cache.set("VOO", "tech")
+
+    with pytest.raises(TypeError):
+        cache.set("VOO", object())
+
+    assert cache.get("VOO") == "tech"
