@@ -1,8 +1,8 @@
 """Spanish prompt for the concentration insight."""
 
-from app.types import ConcentrationHolding
+from app.types import ConcentrationHolding, ConcentrationNarrationPlan
 
-_LEVEL_LABEL = {"high": "ALTA", "moderate": "MODERADA", "normal": "normal"}
+_LEVEL_LABEL = {"high": "ALTA", "moderate": "MODERADA"}
 
 NO_FLAGGED_SUMMARY = (
     "No hay empresas con sobre-exposición ALTA ni MODERADA: ninguna tiene un peso "
@@ -11,49 +11,46 @@ NO_FLAGGED_SUMMARY = (
 """The answer when nothing is flagged, given without calling the model."""
 
 
-def _format_holding_line(holding: ConcentrationHolding) -> str:
+def _format_example(holding: ConcentrationHolding) -> str:
     etfs = ", ".join(sorted(holding["exposure_by_etf"]))
-    portfolio_level = _LEVEL_LABEL[holding["portfolio_overweight_level"]]
-    sector_level = _LEVEL_LABEL[holding["sector_overweight_level"]]
-    return (
-        f"- {holding['symbol']} ({holding['sector']}): ${holding['total_exposure']:,.2f}, "
-        f"{holding['pct_of_portfolio']}% del portafolio, {holding['pct_of_sector']}% del sector, "
-        f"{holding['etf_count']} ETF(s) ({etfs}). Sobre-exposición vs. portafolio: {portfolio_level}. "
-        f"Sobre-exposición vs. sector: {sector_level}."
+    line = (
+        f"- {holding['symbol']} ({holding['sector']}): {holding['pct_of_portfolio']}% del portafolio, "
+        f"{holding['pct_of_sector']}% de su sector, en {holding['etf_count']} ETF(s) ({etfs})."
     )
+    if holding["sector_overweight_level"] != "normal":
+        line += f" La concentración de {holding['sector']} viene en buena parte de esta empresa."
+    if holding["etf_count"] == 1:
+        line += f" Se corrige reduciendo la posición en {etfs}."
+    else:
+        line += (
+            f" Está en {holding['etf_count']} ETFs: es un patrón estructural, no se arregla "
+            "con una sola venta."
+        )
+    return line
 
 
-def build(flagged: list[ConcentrationHolding]) -> str:
-    holding_lines = "\n".join(_format_holding_line(h) for h in flagged)
+def build(plan: ConcentrationNarrationPlan) -> str:
+    level = _LEVEL_LABEL[plan["level"]]
+    example_lines = "\n".join(_format_example(h) for h in plan["examples"])
 
     return (
-        "Sos un analista financiero. A continuación tenés las empresas (holdings) del "
-        "portfolio del usuario marcadas con sobre-exposición ALTA o MODERADA (las "
-        "demás no se listan), sumando lo que aporta cada uno de sus ETFs. El análisis de sobre-exposición ya está "
-        "resuelto en Python — no hace falta que lo vuelvas a calcular.\n\n"
-        "Empresas marcadas (empresa: sector, exposición en USD, % del portafolio, "
-        "% del sector, en cuántos ETFs aparece, nivel de sobre-exposición vs. "
-        "portafolio, nivel de sobre-exposición vs. su sector):\n"
-        f"{holding_lines}\n\n"
+        "Sos un analista financiero. A continuación tenés el resultado del análisis de "
+        "sobre-exposición a empresas puntuales del portfolio del usuario, ya resuelto: "
+        "cuántas empresas están marcadas y cuáles nombrar como ejemplo.\n\n"
+        f"Empresas con sobre-exposición {level} (en el portafolio o dentro de su sector): "
+        f"{plan['flagged_count']}.\n\n"
+        "Ejemplos a nombrar (ya elegidos y ordenados, cada uno con lo que hay que decir de él):\n"
+        f"{example_lines}\n\n"
         "Criterio de análisis:\n"
-        "- ALTA y MODERADA ya están calculadas comparando la plata real invertida en "
-        "cada empresa contra un reparto parejo esperado (100% dividido la cantidad "
-        "de empresas del portafolio, o de su sector). No cuestiones ni recalcules "
-        "ese criterio, tomalo como un dato dado.\n"
-        "- Priorizá las empresas marcadas ALTA. Si hay varias, dale prioridad a las "
-        "que aparecen en pocos ETFs — esas se resuelven con una sola venta.\n"
-        "- Si una empresa tiene % de sector alto además de sobre-exposición de "
-        "sector ALTA o MODERADA, señalá que la concentración de ese sector viene "
-        "principalmente de ella.\n"
-        "- No listes cada empresa una por una: resumí el panorama general y bajá a "
-        "1-2 ejemplos concretos como mucho.\n"
-        "- No uses frases genéricas tipo \"consulte a un asesor financiero\".\n\n"
+        f"- El nivel {level} ya está calculado comparando la plata en cada empresa contra "
+        "un reparto parejo: no lo cuestiones ni lo recalcules.\n"
+        "- Citá los números tal cual vienen. No sumes porcentajes ni calcules otros nuevos.\n"
+        "- No nombres otras empresas que las de la lista de ejemplos.\n\n"
         "Tu respuesta (3-5 oraciones, en español, directa y accionable):\n"
-        "1. Si hay empresas marcadas ALTA, identificalas y explicá el riesgo que "
-        "representan. Si no hay ninguna, indicá que no hay sobre-exposición "
-        "relevante a nivel empresa.\n"
-        "2. Si corresponde, señalá si esa sobre-exposición viene acompañada de una "
-        "concentración de sector fuerte (ver arriba).\n"
-        "3. Sugerí una dirección de acción concreta (ej: reducir posición en X), "
-        "sin sugerir tickers/ETFs de reemplazo específicos."
+        f"1. Decí cuántas empresas tienen sobre-exposición {level} y nombrá los ejemplos, "
+        "en ese orden, con sus porcentajes.\n"
+        "2. Para cada ejemplo, decí lo que indica su línea (de qué sector viene la "
+        "concentración, y si se corrige con una venta o es un patrón estructural).\n"
+        "3. No sugieras tickers ni ETFs de reemplazo, ni frases genéricas tipo "
+        "\"consulte a un asesor financiero\"."
     )

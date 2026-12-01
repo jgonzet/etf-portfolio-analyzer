@@ -1,8 +1,8 @@
 """English prompt for the concentration insight."""
 
-from app.types import ConcentrationHolding
+from app.types import ConcentrationHolding, ConcentrationNarrationPlan
 
-_LEVEL_LABEL = {"high": "HIGH", "moderate": "MODERATE", "normal": "normal"}
+_LEVEL_LABEL = {"high": "HIGH", "moderate": "MODERATE"}
 
 NO_FLAGGED_SUMMARY = (
     "No company is flagged with HIGH or MODERATE overexposure: none of them carries "
@@ -11,50 +11,46 @@ NO_FLAGGED_SUMMARY = (
 """The answer when nothing is flagged, given without calling the model."""
 
 
-def _format_holding_line(holding: ConcentrationHolding) -> str:
+def _format_example(holding: ConcentrationHolding) -> str:
     etfs = ", ".join(sorted(holding["exposure_by_etf"]))
-    portfolio_level = _LEVEL_LABEL[holding["portfolio_overweight_level"]]
-    sector_level = _LEVEL_LABEL[holding["sector_overweight_level"]]
-    return (
-        f"- {holding['symbol']} ({holding['sector']}): ${holding['total_exposure']:,.2f}, "
-        f"{holding['pct_of_portfolio']}% of the portfolio, {holding['pct_of_sector']}% of its sector, "
-        f"{holding['etf_count']} ETF(s) ({etfs}). Overexposure vs. portfolio: {portfolio_level}. "
-        f"Overexposure vs. sector: {sector_level}."
+    line = (
+        f"- {holding['symbol']} ({holding['sector']}): {holding['pct_of_portfolio']}% of the portfolio, "
+        f"{holding['pct_of_sector']}% of its sector, in {holding['etf_count']} ETF(s) ({etfs})."
     )
+    if holding["sector_overweight_level"] != "normal":
+        line += f" The concentration of {holding['sector']} comes largely from this company."
+    if holding["etf_count"] == 1:
+        line += f" It can be fixed by reducing the position in {etfs}."
+    else:
+        line += (
+            f" It is in {holding['etf_count']} ETFs: a structural pattern, not something "
+            "a single sale fixes."
+        )
+    return line
 
 
-def build(flagged: list[ConcentrationHolding]) -> str:
-    holding_lines = "\n".join(_format_holding_line(h) for h in flagged)
+def build(plan: ConcentrationNarrationPlan) -> str:
+    level = _LEVEL_LABEL[plan["level"]]
+    example_lines = "\n".join(_format_example(h) for h in plan["examples"])
 
     return (
-        "You are a financial analyst. Below are the companies (holdings) in the "
-        "user's portfolio flagged with HIGH or MODERATE overexposure (the rest are "
-        "not listed), adding up what each of their ETFs contributes. The "
-        "overexposure analysis is already done in Python: you do not need to "
-        "calculate it again.\n\n"
-        "Flagged companies (company: sector, exposure in USD, % of the portfolio, "
-        "% of its sector, how many ETFs it appears in, overexposure level vs. the "
-        "portfolio, overexposure level vs. its sector):\n"
-        f"{holding_lines}\n\n"
+        "You are a financial analyst. Below is the result of the company-level "
+        "overexposure analysis of the user's portfolio, already resolved: how many "
+        "companies are flagged and which ones to name as examples.\n\n"
+        f"Companies with {level} overexposure (in the portfolio or within their sector): "
+        f"{plan['flagged_count']}.\n\n"
+        "Examples to name (already chosen and sorted, each with what to say about it):\n"
+        f"{example_lines}\n\n"
         "Guidelines:\n"
-        "- HIGH and MODERATE are already calculated by comparing the actual money "
-        "invested in each company against an expected even split (100% divided by "
-        "the number of companies in the portfolio, or in its sector). Do not "
-        "question or recalculate that criterion; take it as given.\n"
-        "- Focus on the companies flagged HIGH. If there are several, favor those "
-        "that appear in few ETFs: those can be fixed with a single sale.\n"
-        "- If a company has a high % of its sector and also HIGH or MODERATE "
-        "overexposure vs. its sector, point out that the concentration of that "
-        "sector comes mainly from it.\n"
-        "- Do not list every company one by one: summarize the overall picture and "
-        "give 1-2 concrete examples at most.\n"
-        "- Do not use generic phrases like \"consult a financial advisor\".\n\n"
+        f"- The {level} level is already calculated by comparing the money in each "
+        "company against an even split: do not question or recalculate it.\n"
+        "- Cite the numbers as given. Do not add percentages together or compute new ones.\n"
+        "- Do not name companies other than the listed examples.\n\n"
         "Your answer (3-5 sentences, in English, direct and actionable):\n"
-        "1. If there are companies flagged HIGH, identify them and explain the "
-        "risk they represent. If there are none, say there is no relevant "
-        "overexposure at the company level.\n"
-        "2. Where relevant, point out whether that overexposure comes with a "
-        "strong sector concentration (see above).\n"
-        "3. Suggest a concrete course of action (e.g. reduce the position in X), "
-        "without suggesting specific replacement tickers or ETFs."
+        f"1. Say how many companies have {level} overexposure and name the examples, "
+        "in that order, with their percentages.\n"
+        "2. For each example, state what its line says (which sector's concentration "
+        "it drives, and whether a single sale fixes it or it is a structural pattern).\n"
+        "3. Do not suggest replacement tickers or ETFs, or generic phrases like "
+        "\"consult a financial advisor\"."
     )

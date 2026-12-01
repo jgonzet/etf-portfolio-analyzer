@@ -36,13 +36,13 @@ def capture_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return prompts
 
 
-def test_prompt_lists_only_holdings_flagged_on_either_axis() -> None:
+def test_prompt_names_high_examples_portfolio_high_first_and_skips_moderate() -> None:
     prompt = build_prompt(
         enriched_with(
             [
-                make_holding("BOTHHIGH", "high", "high"),
-                make_holding("PORTONLY", "moderate", "normal"),
                 make_holding("SECTORONLY", "normal", "high"),
+                make_holding("PORTONLY", "moderate", "normal"),
+                make_holding("BOTHHIGH", "high", "high"),
                 make_holding("PLAIN", "normal", "normal"),
             ]
         ),
@@ -50,10 +50,17 @@ def test_prompt_lists_only_holdings_flagged_on_either_axis() -> None:
     )
 
     assert "- BOTHHIGH" in prompt
-    assert "- PORTONLY" in prompt
     assert "- SECTORONLY" in prompt
+    assert "PORTONLY" not in prompt  # MODERATE is only narrated when nothing is HIGH
     assert "PLAIN" not in prompt
-    assert prompt.index("BOTHHIGH") < prompt.index("PORTONLY") < prompt.index("SECTORONLY")  # order kept
+    assert prompt.index("BOTHHIGH") < prompt.index("SECTORONLY")  # HIGH against the portfolio first
+
+
+def test_prompt_names_moderate_examples_when_nothing_is_high() -> None:
+    prompt = build_prompt(enriched_with([make_holding("MOD", "moderate", "normal")]), "es")
+
+    assert "- MOD" in prompt
+    assert "MODERADA" in prompt
 
 
 def test_build_prompt_does_not_modify_the_input() -> None:

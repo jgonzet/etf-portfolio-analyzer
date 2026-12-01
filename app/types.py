@@ -322,6 +322,14 @@ class ConcentrationHolding(TypedDict):
     sector_overweight_level: OverweightLevel
 
 
+class ConcentrationNarrationPlan(TypedDict):
+    """Which companies the concentration narration names, decided in code."""
+
+    level: Literal["high", "moderate"]
+    flagged_count: int
+    examples: list[ConcentrationHolding]
+
+
 class ConcentrationResult(TypedDict):
     holdings: list[ConcentrationHolding]
 
