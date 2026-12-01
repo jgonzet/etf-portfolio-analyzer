@@ -258,7 +258,10 @@ const LANGUAGES = ["es", "en"];
 const LANG_STORAGE_KEY = "lang";
 
 // Locale used to format numbers in each language (thousands and decimal separators).
-const NUMBER_LOCALES = { es: "es-AR", en: "en-US" };
+// Both use the English format: the narrations quote the numbers as Python
+// writes them ("33.71%"), so a Spanish format on the page would put two formats
+// side by side in the same card.
+const NUMBER_LOCALES = { es: "en-US", en: "en-US" };
 
 /** The saved choice, else the browser's language when it is Spanish, else English. */
 function initialLanguage() {

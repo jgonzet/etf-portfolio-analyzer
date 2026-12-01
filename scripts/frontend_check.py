@@ -310,8 +310,8 @@ def _run_checks(result: dict) -> list[str]:
     back = result["afterSwitchBack"]
     _check(back["cards"][0] == "Exposición por sector", f"afterSwitchBack: titles not in Spanish: {back['cards']}", failures)
     _check(
-        any(re.search(r"\d,\d+%", v) for v in back["values"]),
-        f"afterSwitchBack: percentages not in Spanish format: {back['values']}",
+        any(re.search(r"\d\.\d+%", v) for v in back["values"]),
+        f"afterSwitchBack: percentages not in English format (used in both languages): {back['values']}",
         failures,
     )
     _check(back["narrations"] == full["narrations"], "afterSwitchBack: narrations changed without a new analysis", failures)
@@ -343,8 +343,8 @@ def _run_checks(result: dict) -> list[str]:
     _check(es["cards"][:1] == ["Exposición por sector"], f"fullRunEs: card titles not in Spanish: {es['cards']}", failures)
     _check("Tecnología" in es["sectorLabels"], f"fullRunEs: sector names not in Spanish: {es['sectorLabels']}", failures)
     _check(
-        any(re.search(r"\d,\d+%", v) for v in es["values"]),
-        f"fullRunEs: percentages not in Spanish format: {es['values']}",
+        any(re.search(r"\d\.\d+%", v) for v in es["values"]),
+        f"fullRunEs: percentages not in English format (used in both languages): {es['values']}",
         failures,
     )
     _check(es["languageNotice"] is None, f"fullRunEs: language notice shown: {es['languageNotice']!r}", failures)
