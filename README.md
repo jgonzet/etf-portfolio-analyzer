@@ -168,7 +168,7 @@ CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml
 
 ### Frontend check
 
-`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload in both languages, the light/dark and language switches, and a full analysis in English of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice, then switches back to Spanish (sector names included) and sends a rejected upload, which must clear those results. Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
+`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload in both languages, the light/dark and language switches, and a full analysis in English of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice, then switches back to Spanish (sector names included) and sends a rejected upload, which must clear those results. Last, it runs the same analysis in Spanish. The narrations of both full analyses must be in the language requested (checked roughly, by counting common words of each language). Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
 
 ### Capturing and previewing
 
