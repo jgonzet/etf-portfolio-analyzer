@@ -1,6 +1,6 @@
 """English prompt for the sector_exposure insight."""
 
-from app.types import SectorExposure
+from app.types import SectorExposure, SectorNarrationPlan
 
 _LEVEL_LABEL = {"high": "HIGH", "moderate": "MODERATE", "normal": "normal"}
 
@@ -31,44 +31,60 @@ def _format_sector_line(sector: SectorExposure) -> str:
     )
 
 
-def build(sectors: list[SectorExposure], missing_sectors: list[str]) -> str:
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _points(plan: SectorNarrationPlan) -> list[str]:
+    """The points to make, in order: only the ones whose case applies."""
+    points: list[str] = []
+    # One point per sector: listing them together invites the model to add them up.
+    for sector in plan["high"]:
+        points.append(f"{sector} is at HIGH level: say so and explain the concentration risk.")
+    for sector in plan["moderate"]:
+        points.append(f"{sector} is at MODERATE level: say so.")
+    if not plan["high"] and not plan["moderate"]:
+        points.append("No sector is over-concentrated: say the portfolio is in a reasonable range in terms of concentration.")
+    for item in plan["silent_overlap"]:
+        points.append(
+            f"{item['sector']} comes through {item['etf_count']} different ETFs: say that holding several "
+            "ETFs does not diversify it, because they all add to the same sector."
+        )
+    if plan["missing"]:
+        points.append(
+            f"The portfolio holds nothing in {_join(plan['missing'])}: mention it as a separate fact, "
+            "not as a concentration warning."
+        )
+    if plan["diversify_toward"]:
+        points.append(
+            f"Suggest diversifying toward {_join(plan['diversify_toward'])}, as a general direction, "
+            "without recommending specific tickers or ETFs."
+        )
+    return points
+
+
+def build(sectors: list[SectorExposure], plan: SectorNarrationPlan) -> str:
     sector_lines = "\n".join(_format_sector_line(s) for s in sectors)
-    missing_line = (
-        ", ".join(missing_sectors)
-        if missing_sectors
-        else "none: the portfolio touches all 11 known sectors"
-    )
+    point_lines = "\n".join(f"{i}. {p}" for i, p in enumerate(_points(plan), start=1))
 
     return (
         "You are a financial analyst. Below is the aggregated sector exposure of "
         "an ETF portfolio, already resolved: the sectors present with their "
-        "concentration level, and the sectors where the portfolio holds nothing.\n\n"
+        "concentration level, and the points your answer must make.\n\n"
         "Sectors present (already sorted from largest to smallest, with which ETF "
-        "contributes most and whether they are flagged for over-concentration):\n"
+        "contributes most and their concentration level):\n"
         f"{sector_lines}\n\n"
-        f"Sectors with no exposure at all: {missing_line}.\n\n"
         "Guidelines:\n"
         "- The percentages are over the visible part of the portfolio (each ETF's "
         "top 10 holdings, which is what the data provider reports), not over the "
         "total. When citing them, do not say \"of the portfolio\": say \"of the "
         "analyzed holdings\".\n"
-        "- The HIGH/MODERATE levels are already calculated by comparing each "
-        "sector against an even split across the sectors the user does hold: do "
-        "not redo that calculation or question it.\n"
-        "- Watch for silent overlap: if a sector flagged HIGH comes from more than "
-        "one ETF, the diversification of \"holding several ETFs\" is more apparent "
-        "than real.\n"
-        "- The list of sectors with no exposure is a separate fact, not a warning "
-        "of the same kind as concentration: always mention it, even if no sector "
-        "is concentrated.\n\n"
-        "Your answer (4-6 sentences, in English, direct and actionable):\n"
-        "1. If there are HIGH or MODERATE sectors, identify them and explain the "
-        "risk, HIGH ones first. If there are none, say the portfolio is in a "
-        "reasonable range in terms of concentration.\n"
-        "2. Mention the sectors with no exposure as a separate point: \"you have "
-        "too much in Technology\" and \"you have nothing in Real Estate\" are two "
-        "different observations.\n"
-        "3. Suggest a general direction for diversification, without recommending "
-        "specific tickers or ETFs.\n"
-        "4. Do not use generic phrases like \"consult a financial advisor\"."
+        "- Cite each percentage exactly as given. Do not add percentages together "
+        "or compute new ones.\n"
+        "- The levels and the points below are already decided: do not question "
+        "them, and do not add points that are not listed.\n\n"
+        "Points to make, in this order (one or two sentences each, in English, "
+        "direct and actionable):\n"
+        f"{point_lines}\n\n"
+        "Do not use generic phrases like \"consult a financial advisor\"."
     )

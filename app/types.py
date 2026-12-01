@@ -76,6 +76,21 @@ class SectorExposure(TypedDict):
     concentration_level: OverweightLevel
 
 
+class SilentOverlapSector(TypedDict):
+    sector: str
+    etf_count: int
+
+
+class SectorNarrationPlan(TypedDict):
+    """Which points the sector_exposure narration makes, decided in code; empty lists mean "skip that point"."""
+
+    high: list[str]
+    moderate: list[str]
+    silent_overlap: list[SilentOverlapSector]
+    missing: list[str]
+    diversify_toward: list[str]
+
+
 Language = Literal["es", "en"]
 """Language of the narrations, chosen per request. Each language has its own
 prompts under `app/narration/prompts/<language>/`."""
