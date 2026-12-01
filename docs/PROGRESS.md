@@ -2,12 +2,11 @@
 
 ## Next
 
-1. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging
-2. #46 — Narrations contradict the data they narrate
+1. #46 — Narrations contradict the data they narrate
 
-Items 1 and 2 are what remains of the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. #44's code fixes are committed; what is left is the manual walk of the page and the README check. #46 came out of that audit and blocks the tag. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40), the symbol-suffix fix (#43) and the Spanish number format (#45).
+Item 1 is what remains of the `V0` milestone (a demoable version: frontend over the five insights, usable in English) and blocks its git tag; it came out of the pre-V0 audit (#44, closed). Before changing any prompt, agree on how old and new outputs are compared. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40), the symbol-suffix fix (#43) and the Spanish number format (#45).
 
-Synced at: 92c64f7
+Synced at: b884899
 
 Older entries are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); both files are ordered by date.
 
@@ -306,3 +305,69 @@ La elección del usuario en el selector de tema, o, si nunca eligió, el tema qu
 
 - Sin cambios en Python. `scripts/frontend_check.py`, contra Yahoo y Ollama reales, OK: además de lo que ya cubría, verifica que la página arranca en claro y que el selector aplica, guarda y marca el oscuro.
 - Lo visual se revisó con capturas de Chrome sin interfaz de la página entera en oscuro, con la captura del portafolio de ejemplo, y del encabezado en los dos temas. El usuario lo probó en su navegador.
+
+## 2026-11-30 — Auditoría pre-V0: arreglos, tests que faltaban y chequeos de punta a punta en los dos idiomas (#44)
+
+### Purpose
+
+Recorrer la app entera antes de etiquetar V0, como lo haría quien lee el README: auditar el código buscando errores y puntos ciegos, arreglar lo que apareciera y correr todo de punta a punta en español y en inglés.
+
+### Input
+
+El código en `b1a3f1d` (después del modo claro/oscuro) y la lista de #44: los scripts de chequeo en los dos idiomas, un recorrido a mano de la página, la lectura lado a lado de las narraciones de una misma corrida y el README contra la app.
+
+### Output
+
+- **CI en verde otra vez:** `mypy` fallaba en un test del lector del CSV desde el cambio bilingüe; las entradas anteriores decían "mypy sin errores" porque se corría solo sobre `app/`, mientras el CI revisa también `tests/`.
+- **Porcentaje de sectores con su base correcta:** la página, las dos instrucciones al modelo, el README e INSIGHTS dicen que es sobre la parte visible (el top 10 de cada ETF), no sobre la cartera.
+- **Lector del CSV:** rechaza con un 400 y su línea las columnas repetidas que solo difieren en mayúsculas o espacios (antes, error interno del servidor), el ticker vacío o hecho de espacios, y la cantidad infinita.
+- **Datos de Yahoo inválidos:** un P/E, un reparto por clase de activo o un precio que no es un número válido deja ese ETF fuera de esa métrica, con un aviso `dataset_omitted`, en vez de vaciar en silencio el número de toda la cartera.
+- **Caché:** un guardado que falla ya no traba los guardados siguientes ni hace fallar el análisis.
+- **Página:** los nombres de sector y de tipo de dato salen en el idioma de la página; un análisis nuevo borra el anterior antes de empezar; los números van en formato inglés en los dos idiomas.
+- **Scripts:** `smoke_test.py --language es|en`; `frontend_check.py` corre además un análisis completo en español, verifica el idioma de las narraciones y que una subida rechazada borre los resultados anteriores.
+- **README:** corregido donde no coincidía con la app (una referencia a #41 como pendiente, la fecha de la prueba de Docker, lo que se rechaza en el CSV, la base de los sectores).
+
+### Logic
+
+1. La auditoría leyó todo el código y probó a mano los bordes del lector del CSV y del armado de la respuesta con valores raros. Salieron 9 puntos, que se arreglaron de a uno, cada uno con su test y verificando que el test falla contra el código anterior.
+2. La validación de los números de Yahoo vive en la capa que habla con `yfinance` (`market_data_provider.py`): un valor inválido levanta `ETFFetchError`, y lo que ya existía (`_fetch_by_etf`, la copia vieja de la caché) lo convierte en un ETF omitido con su aviso.
+3. La caché deshace en memoria un guardado cuyo archivo no se pudo escribir y avisa del error; quien la usa (`market_data.py`) lo registra en el log y devuelve el dato que ya bajó.
+4. Los chequeos de punta a punta corrieron contra Yahoo y Ollama reales en los dos idiomas: smoke test, chequeo de la página, el comando de Docker del README y un recorrido a mano del usuario.
+5. La lectura de las narraciones lado a lado mostró que el modelo contradice los datos que tiene al lado; eso no se arregló acá y quedó como #46, que bloquea la etiqueta de V0.
+
+### Important assumptions
+
+- Sectores: se eligió aclarar la base (la parte visible) en vez de recalcular sobre el total de la cartera, que cambiaría la respuesta de la API y los niveles de cada sector. La pauta nueva en las instrucciones al modelo se comparó a mano con `preview_narration.py` antes y después, una corrida por idioma: el inglés dejó de decir "of the portfolio", pero en la lectura final el modelo en español volvió a escribir "55% del portafolio" sumando dos sectores por su cuenta (#46).
+- Números en formato inglés en los dos idiomas, a pedido del usuario: las narraciones citan los números como los escribe Python (`33.71%`), y un formato español solo en la página ponía dos formatos en la misma tarjeta. El formato español en los dos lados quedó en #45.
+- Caché: si guardar falla, el análisis sigue con el dato bajado y la caché vuelve al valor anterior (o borra la entrada nueva). La decisión de la caché ya registrada cubre otro caso: cuando falla bajar el dato de Yahoo.
+- Datos de Yahoo: el P/E de un ETF con ganancias cero o negativas cuenta como no disponible, igual que el de las empresas sin ganancias. Si el precio actual del ETF es inválido se usa el del cierre anterior, como cuando faltaba. El porcentaje de cada empresa dentro de un ETF no se valida todavía.
+- Lector del CSV: tres códigos nuevos de error de subida (`duplicate_columns`, `ticker_blank`, `quantity_not_finite`), con su texto en los dos idiomas. Una cantidad finita pero gigante (`1e308`) se sigue aceptando.
+- Un análisis nuevo borra el anterior apenas sale el pedido; un formulario mal completado, que no llega a mandar nada, deja lo que había.
+- Los nombres de sector se traducen en el diccionario de la página (`sector.<nombre>`), con los 11 sectores de Yahoo más `Unknown` ("Sin sector") y `Unavailable` ("No disponible"); un nombre que no está se muestra como viene. En inglés quedan los nombres de Yahoo.
+- El idioma de las narraciones se verifica con una heurística: qué palabras comunes de cada idioma predominan. En la corrida de verificación cada narración tuvo entre 5 y 21 palabras de su idioma y ninguna del otro.
+- El navegador integrado de VS Code mostró la página sin estilos y con los selectores sin responder hasta un Ctrl+Shift+R: tenía guardadas versiones viejas del CSS y del JS (mismo caso que en la entrada del 2026-11-30 del frontend nuevo). Con un Chrome limpio la página se ve bien.
+- La imagen de Docker (`etf-portfolio-analyzer`) construida para la prueba quedó en la máquina del usuario.
+
+### Location
+
+- CI: `tests/test_portfolio_parser.py` (`618a487`).
+- Base de sectores: `app/static/i18n.js`, `app/narration/prompts/{es,en}/sector_exposure.py` (`740203e`); README e INSIGHTS (`5c1d3d8`).
+- Lector del CSV: `app/parser/portfolio_parser.py`, `app/types.py`, `app/static/i18n.js` (`2b3a0a4`), tests (`d625859`).
+- Datos de Yahoo: `app/services/market_data_provider.py`, `tests/test_market_data_provider.py` (`8e5dddf`).
+- Caché: `app/services/cache.py`, `app/services/market_data.py` y sus tests (`c43439e`).
+- Página: `app/static/{i18n,cards,app}.js` (`c8ddd4a`, `b40df1c`, `aea17e1`).
+- Scripts: `scripts/smoke_test.py` (`ea6e1d4`), `scripts/frontend_check.py` (`b40df1c`, `6a1e1bf`, `aea17e1`).
+- Tests de overlap, del 502 y de las instrucciones en los dos idiomas: `tests/test_metrics_overlap.py`, `tests/test_analyze_endpoint.py`, `tests/test_narration_prompts.py` (nuevo) (`8dc6256`).
+- README y `## Next`: commits `docs:` del rango.
+
+### Tests
+
+- 242 tests y `uv run mypy` (todo el proyecto, como el CI) sin errores; los mismos dos pasos, en un clon limpio con dependencias instaladas desde cero, también pasan.
+- Tests nuevos: los casos del lector del CSV, la validación de los datos de Yahoo, la caché con escrituras fallidas, el orden de overlap, el `code` de los 502 y las instrucciones en los dos idiomas para cada narración registrada. Cada uno se verificó fallando contra el código anterior.
+- `scripts/smoke_test.py` OK en `es` y en `en`; `scripts/frontend_check.py` OK contra Yahoo y Ollama reales; el comando de Docker del README OK (el ejemplo tardó unos 3 minutos con la caché vacía del contenedor); recorrido a mano del usuario en los dos idiomas, sin errores.
+- Sin tests unitarios del front: lo cubre solo `frontend_check.py`.
+
+### Issues
+
+- Cerrado por esta unidad: #44.
+- Creados: #45 (formato de números en español en la página y las narraciones), #46 (narraciones que contradicen los datos; bloquea la etiqueta de V0). Tres hallazgos menores se agregaron como comentario a #36 en vez de abrir issues propios.
