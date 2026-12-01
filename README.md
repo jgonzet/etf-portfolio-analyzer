@@ -135,7 +135,7 @@ The exact shape of each field, and the reasoning behind each analysis: `docs/INS
 | Overlap | The repeated part of each ETF that has any, and how each shared company splits across ETFs (top 10). |
 | Valuation | How many companies fall in each P/E range, and the most expensive and cheapest ones. |
 
-An ES | EN switch at the top changes the page's texts, its number format and the language of the next analysis' narrations. The page starts in the language chosen on the last visit or, failing that, the browser's. All interface texts live in `app/static/i18n.js`, one dictionary per language.
+An ES | EN switch at the top changes the page's texts and the language of the next analysis' narrations. Numbers use the English format (`33.71%`, `$1,234`) in both languages, matching how the narrations quote them. The page starts in the language chosen on the last visit or, failing that, the browser's. All interface texts live in `app/static/i18n.js`, one dictionary per language.
 
 A ☀ | ☾ switch next to it toggles a light and a dark theme. Like the language, the page starts in the theme chosen on the last visit or, failing that, the system's.
 
