@@ -23,7 +23,7 @@ It is not investment advice, and it does not recommend specific tickers or ETFs:
 What the analyses found:
 
 - **Overlap**: 14.4% of the money is in companies that both SPYM and QQQ hold (Apple, NVIDIA, Microsoft, Amazon, Alphabet, Meta and Tesla). Selling QQQ would leave 35.7% of what it holds still in the portfolio, through SPYM.
-- **Sectors**: Technology (33.7%) and Financial Services (21.3%) are flagged high. No sector is missing.
+- **Sectors**: Technology (33.7% of the covered part) and Financial Services (21.3%) are flagged high. No sector is missing.
 - **Companies**: Apple (3.5% of the portfolio), NVIDIA (3.45%) and Microsoft (2.7%) are flagged high, both in the portfolio and within Technology.
 - **Asset class**: 99.7% stocks, 0.3% cash, no bonds.
 - **Valuation**: weighted P/E of 21.3, median of 18.2 across the 130 companies with a P/E.
@@ -38,7 +38,7 @@ The narrations are not flawless. The one about concentration says (translated):
 
 > On top of that, this overexposure comes with a strong concentration in the Technology sector (21.95% of the portfolio) [...]
 
-21.95% is Apple's share of the Technology sector, not Technology's share of the portfolio (33.65%). In the same run, the valuation narration calls Tesla the largest weight in the portfolio, when it is 0.94%. The numbers come from Python and are right; the model sometimes puts the wrong label on one of them (see "Known limitations").
+21.95% is Apple's share of the Technology sector, not Technology's share of the covered holdings (33.65%). In the same run, the valuation narration calls Tesla the largest weight in the portfolio, when it is 0.94%. The numbers come from Python and are right; the model sometimes puts the wrong label on one of them (see "Known limitations").
 
 ## How it works
 

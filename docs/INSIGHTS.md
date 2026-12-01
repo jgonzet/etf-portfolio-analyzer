@@ -66,6 +66,8 @@ that a coverage-only view of the held sectors would never surface.
   "Consumer Defensive", "Healthcare", "Industrials", "Real Estate", "Utilities"]
 ```
 
+*(2026-11-30 note: `percent` is over the holdings yfinance exposes, each ETF's top 10, not over the whole portfolio; the page label and both prompts say so. See README, "Known limitations".)*
+
 `sectors` is now sorted by `percent` descending in Python (previously left
 to the frontend to sort client-side). `exposure_pct_by_etf` is
 `exposure_by_etf` re-expressed as % of *that sector's own* total (not the
