@@ -45,6 +45,13 @@ def _classify_fund_data_error(ticker: str, e: Exception, what: str) -> Exception
     return ETFFetchError(f"Could not fetch {what} for {ticker}: {e}")
 
 
+def _finite(value: object) -> float | None:
+    """`value` as a float, or None when it is missing, not a number, NaN or infinite."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
 def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
     """Fetch the top-10 holdings of an ETF from yfinance.
 
@@ -57,7 +64,7 @@ def fetch_etf_holdings(ticker: str) -> list[RawHolding]:
 
     try:
         info = etf.info
-        price = info.get("regularMarketPrice") or info.get("previousClose")
+        price = _finite(info.get("regularMarketPrice")) or _finite(info.get("previousClose"))
         df = etf.funds_data.top_holdings
     except Exception as e:
         raise _classify_fund_data_error(ticker, e, "holdings") from e
@@ -103,7 +110,9 @@ def fetch_asset_classes(ticker: str) -> AssetClassRaw:
     `funds_data.asset_classes` returns fractions (0-1) keyed by
     `stockPosition`/`bondPosition`/`cashPosition`/`preferredPosition`/
     `convertiblePosition`/`otherPosition`; convertible/other are dropped as
-    marginal (see docs/INSIGHTS.md).
+    marginal (see docs/INSIGHTS.md). A missing category is 0; a value that is
+    not a finite number raises `ETFFetchError`, so the ETF is left out instead
+    of turning the portfolio's weighted split into NaN.
     """
     etf = yf.Ticker(ticker)
     try:
@@ -111,11 +120,17 @@ def fetch_asset_classes(ticker: str) -> AssetClassRaw:
     except Exception as e:
         raise _classify_fund_data_error(ticker, e, "asset classes") from e
 
+    def _pct(key: str) -> float:
+        fraction = _finite(raw.get(key, 0.0))
+        if fraction is None:
+            raise ETFFetchError(f"Invalid {key} for {ticker}: {raw.get(key)!r}")
+        return fraction * 100
+
     return {
-        "stock_pct": raw.get("stockPosition", 0.0) * 100,
-        "bond_pct": raw.get("bondPosition", 0.0) * 100,
-        "cash_pct": raw.get("cashPosition", 0.0) * 100,
-        "preferred_pct": raw.get("preferredPosition", 0.0) * 100,
+        "stock_pct": _pct("stockPosition"),
+        "bond_pct": _pct("bondPosition"),
+        "cash_pct": _pct("cashPosition"),
+        "preferred_pct": _pct("preferredPosition"),
     }
 
 
@@ -125,7 +140,9 @@ def fetch_equity_holdings(ticker: str) -> EquityHoldingsRaw:
     `funds_data.equity_holdings` returns a DataFrame with the ticker as the
     column and metrics as the index, already stored as an inverted yield
     (`1 / PE`) rather than the ratio itself — inverted back here. Only P/E is
-    kept (see docs/DECISIONS.md, 2026-10-03).
+    kept (see docs/DECISIONS.md, 2026-10-03). A missing, non-finite or
+    non-positive yield (no earnings) raises `ETFFetchError`: the ETF is left
+    out of the weighted P/E instead of turning it into NaN.
     """
     etf = yf.Ticker(ticker)
     try:
@@ -133,5 +150,11 @@ def fetch_equity_holdings(ticker: str) -> EquityHoldingsRaw:
     except Exception as e:
         raise _classify_fund_data_error(ticker, e, "equity holdings") from e
 
-    column = df[ticker]
-    return {"pe": 1 / float(column["Price/Earnings"])}
+    try:
+        raw_yield = df[ticker]["Price/Earnings"]
+    except (KeyError, TypeError) as e:
+        raise ETFFetchError(f"No P/E for {ticker}") from e
+    earnings_yield = _finite(raw_yield.item() if hasattr(raw_yield, "item") else raw_yield)
+    if earnings_yield is None or earnings_yield <= 0:
+        raise ETFFetchError(f"Invalid P/E yield for {ticker}: {raw_yield!r}")
+    return {"pe": 1 / earnings_yield}
