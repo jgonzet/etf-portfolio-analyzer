@@ -1,3 +1,5 @@
+import math
+
 import pandas as pd
 from fastapi import HTTPException
 from typing import cast
@@ -29,6 +31,13 @@ def parse_portfolio(file) -> list[Position]:
         for col in df.columns
     ]
 
+    # Headers that only differ in case or spacing collapse into one name here.
+    duplicate_columns = sorted({col for col in df.columns if list(df.columns).count(col) > 1})
+    if duplicate_columns:
+        raise _bad_upload(
+            "duplicate_columns", f"Duplicate columns: {duplicate_columns}", columns=duplicate_columns
+        )
+
     missing_columns = [
         col
         for col in REQUIRED_COLUMNS
@@ -49,9 +58,6 @@ def parse_portfolio(file) -> list[Position]:
         .str.strip()
     )
 
-    if df["ticker"].isnull().any():
-        raise _bad_upload("invalid_format", "Invalid portfolio format. Please verify your CSV file.")
-
     try:
         df["quantity"] = pd.to_numeric(df["quantity"])
     except Exception:
@@ -61,9 +67,15 @@ def parse_portfolio(file) -> list[Position]:
         raise _bad_upload("no_positions", "The portfolio has no positions.")
 
     # CSV line number: +1 for the header, +1 because the index starts at 0.
-    for row, quantity in zip(df.index + 2, df["quantity"]):
+    for row, ticker, quantity in zip(df.index + 2, df["ticker"], df["quantity"]):
+        if pd.isna(ticker) or ticker == "":
+            raise _bad_upload("ticker_blank", f"Line {row}: ticker is blank.", line=int(row))
         if pd.isna(quantity):
             raise _bad_upload("quantity_blank", f"Line {row}: quantity is blank.", line=int(row))
+        if not math.isfinite(quantity):
+            raise _bad_upload(
+                "quantity_not_finite", f"Line {row}: quantity must be a finite number.", line=int(row)
+            )
         if quantity <= 0:
             raise _bad_upload(
                 "quantity_not_positive", f"Line {row}: quantity must be greater than zero.", line=int(row)

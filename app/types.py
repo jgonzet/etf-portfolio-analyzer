@@ -217,9 +217,12 @@ UploadErrorCode = Literal[
     "empty_file",
     "invalid_csv",
     "missing_columns",
+    "duplicate_columns",
     "invalid_format",
     "no_positions",
+    "ticker_blank",
     "quantity_blank",
+    "quantity_not_finite",
     "quantity_not_positive",
 ]
 
@@ -234,9 +237,9 @@ class UploadError(TypedDict):
     code: UploadErrorCode
     message: str
     line: NotRequired[int]
-    """CSV line (1 = header) of `quantity_blank` and `quantity_not_positive`."""
+    """CSV line (1 = header) of `ticker_blank`, `quantity_blank`, `quantity_not_finite` and `quantity_not_positive`."""
     columns: NotRequired[list[str]]
-    """The required columns `missing_columns` did not find."""
+    """The required columns `missing_columns` did not find, or the names `duplicate_columns` found twice."""
 
 
 AnalyzeErrorCode = Literal["market_data_failed", "no_holdings"]
