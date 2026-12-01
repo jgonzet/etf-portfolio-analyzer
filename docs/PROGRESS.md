@@ -3,10 +3,11 @@
 ## Next
 
 1. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging
+2. #46 — Narrations contradict the data they narrate
 
-Item 1 is the last of the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40) and the symbol-suffix fix (#43).
+Items 1 and 2 are what remains of the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. #44's code fixes are committed; what is left is the manual walk of the page and the README check. #46 came out of that audit and blocks the tag. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40), the symbol-suffix fix (#43) and the Spanish number format (#45).
 
-Synced at: b1a3f1d
+Synced at: 92c64f7
 
 Older entries are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); both files are ordered by date.
 

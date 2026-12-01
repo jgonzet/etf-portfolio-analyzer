@@ -83,7 +83,7 @@ curl -F file=@data/sample.csv http://localhost:8000/analyze
 
 The first analysis of a portfolio has to fetch every company from Yahoo Finance and takes noticeably longer than later ones (not measured; the smoke test allows up to 5 minutes).
 
-A `Dockerfile` builds the app alone, without Ollama. How the container should reach Ollama is not decided yet (#8); on Linux, `docker build -t etf-portfolio-analyzer . && docker run --network host etf-portfolio-analyzer` worked against an Ollama on the host (checked 2026-10-01).
+A `Dockerfile` builds the app alone, without Ollama. How the container should reach Ollama is not decided yet (#8); on Linux, `docker build -t etf-portfolio-analyzer . && docker run --network host etf-portfolio-analyzer` worked against an Ollama on the host (checked 2026-11-30; the container starts with an empty cache, so the sample took about 3 minutes).
 
 ### Configuration
 
@@ -144,7 +144,7 @@ A ☀ | ☾ switch next to it toggles a light and a dark theme. Like the languag
 - Yahoo Finance only gives the top 10 holdings of each ETF. In the sample, those cover 47% of the money; the rest is invisible to the analysis. Sector percentages are over the covered part; the overlap and each company's weight are over the whole portfolio. A broad ETF (thousands of companies) is mostly outside its top 10, so real overlap can be higher than shown.
 - `yfinance` is an unofficial client of Yahoo Finance: lookups can fail or change without notice, and some non-US symbols have no data. Failures are reported in `issues`, never dropped silently.
 - Companies with no sector in Yahoo Finance (`Unknown`), or whose lookup failed (`Unavailable`), are listed under those names ("Sin sector" and "No disponible" on the Spanish page) but never flagged as overweight. Some `Unknown` ones are a symbol-format mismatch in Yahoo's holdings lists, e.g. Korean companies listed with the wrong exchange suffix (#43).
-- The narrations are written by a small local model and can mislabel a number or state something the data does not support (see "Example"). Each prompt has been checked by hand on a few portfolios, not measured systematically; refining them is #18 to #20, #23 and #25.
+- The narrations are written by a small local model and can mislabel a number or state something the data does not support (see "Example"). Each prompt has been checked by hand on a few portfolios, not measured systematically; refining them is #18 to #20, #23 and #25, and narrations that contradict the data are #46.
 - Switching the language does not rewrite the narrations already on screen: they stay in the language they were requested in, with a notice, until the next analysis.
 - The five narrations run one after the other, each call waiting at most 30 seconds. With a cold model or a slow machine the request can take minutes (#33).
 - No short positions: a negative quantity is rejected, not modeled.
@@ -174,7 +174,7 @@ CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml
 
 - `uv run python scripts/capture_analyze.py [portfolio.csv]` saves a full `/analyze` response to `data/captures/<name>.json` (git-ignored). The example above comes from one.
 - `uv run python scripts/dev_capture.py [capture.json]` copies a capture (default `data/captures/sample.json`) to `app/static/dev/capture.json` (git-ignored); then `/?dev=1` renders it at once, without calling `/analyze`, to adjust the page without waiting for the model.
-- `uv run python scripts/preview_narration.py <insight>` builds one narration prompt from a fixture in `tests/fixtures/` and prints the prompt and the model's answer, so a prompt change can be tried without running the whole analysis; `--capture <file>` builds it from a full capture instead, and `--language en` uses the English prompt. The fixtures hold real data and are git-ignored, so a fresh clone has none yet (#41).
+- `uv run python scripts/preview_narration.py <insight>` builds one narration prompt from a fixture in `tests/fixtures/` and prints the prompt and the model's answer, so a prompt change can be tried without running the whole analysis; `--capture <file>` builds it from a full capture instead, and `--language en` uses the English prompt. The fixtures are a local dev tool, built from a capture of `data/sample.csv` and git-ignored, so a fresh clone has none; `--capture` works without them.
 
 ### Runs log
 
