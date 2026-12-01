@@ -26,6 +26,7 @@ def compute(ctx: MetricContext) -> dict:
         for row in weighted
         if len(row["exposure_by_etf"]) >= 2
     ]
+    shared_holdings.sort(key=lambda h: h["total_exposure"], reverse=True)
 
     shared_total = sum(h["total_exposure"] for h in shared_holdings)
     overall_overlap_pct = round((shared_total / total_usd * 100) if total_usd else 0.0, 2)

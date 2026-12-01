@@ -241,6 +241,7 @@ class OverlapByETF(TypedDict):
 
 class OverlapResult(TypedDict):
     shared_holdings: list[SharedHolding]
+    """Sorted by `total_exposure`, largest first."""
     overall_overlap_pct: float
     """% of the portfolio's total USD that sits in companies held by 2+
     ETFs at once (`shared_holdings`' combined `total_exposure` over
