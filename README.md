@@ -12,7 +12,7 @@ MVP, run locally by a single user. You give it a CSV with your ETFs and how many
 - **Asset class split**: stocks, bonds, cash and preferred shares.
 - **Valuation profile**: the portfolio's P/E, weighted and median, and its cheapest and most expensive companies.
 
-A local LLM (through [Ollama](https://ollama.com)) writes a short narration of each analysis, in Spanish. The response also says when the data behind it was incomplete or stale, instead of hiding it.
+A local LLM (through [Ollama](https://ollama.com)) writes a short narration of each analysis, in Spanish or English. The response also says when the data behind it was incomplete or stale, instead of hiding it.
 
 It is not investment advice, and it does not recommend specific tickers or ETFs: the narrations say which way to move (reduce a sector, diversify), not what to buy.
 
@@ -28,7 +28,7 @@ What the analyses found:
 - **Asset class**: 99.7% stocks, 0.3% cash, no bonds.
 - **Valuation**: weighted P/E of 21.3, median of 18.2 across the 130 companies with a P/E.
 
-The narration of the overlap (the model writes in Spanish; translated here):
+The narration of the overlap (this run predates the English option, so the model wrote it in Spanish; translated here):
 
 > 1. The portfolio's overall overlap is 14.44%: that share of the total money is in companies repeated in 2 or more ETFs.
 >
@@ -104,11 +104,11 @@ Every setting is an environment variable with a default; none is required.
 
 ### The portfolio CSV
 
-Two columns, `ticker` and `quantity`, one row per ETF. Quantities can be fractional. An empty or unreadable file, a missing column, a blank ticker, or a quantity that is blank, not a number, zero or negative is rejected with a `400` that says what is wrong (and, for a bad quantity, on which line).
+Two columns, `ticker` and `quantity`, one row per ETF. Quantities can be fractional. An empty or unreadable file, a missing column, a blank ticker, or a quantity that is blank, not a number, zero or negative is rejected with a `400` that says what is wrong (and, for a bad quantity, on which line): its `detail` carries a `code` and an English `message`, and the web page shows its own text for each code.
 
 ### The response
 
-`POST /analyze` takes the CSV as a multipart file (`file`) and returns JSON:
+`POST /analyze` takes the CSV as a multipart file (`file`), plus an optional `language` field for the narrations, `es` (default) or `en`, and returns JSON:
 
 | Field | What it holds |
 |---|---|
@@ -121,7 +121,7 @@ Two columns, `ticker` and `quantity`, one row per ETF. Quantities can be fractio
 | `data_status`, `issues` | `ok`, or `degraded` with a list of what went wrong: an ETF that could not be fetched, a dataset that had to be left out, or a stale cached value served because Yahoo Finance failed. |
 | `metrics_status` | Whether each metric could be computed. A metric that fails is reported here and the others still answer. |
 
-The exact shape of each field, and the reasoning behind each analysis: `docs/INSIGHTS.md`. If no ETF of the portfolio can be fetched, the answer is a `502` with the same `issues` list.
+The exact shape of each field, and the reasoning behind each analysis: `docs/INSIGHTS.md`. If no ETF of the portfolio can be fetched, the answer is a `502` with a `code` and the same `issues` list.
 
 ### The web page
 
@@ -135,7 +135,7 @@ The exact shape of each field, and the reasoning behind each analysis: `docs/INS
 | Overlap | The repeated part of each ETF that has any, and how each shared company splits across ETFs (top 10). |
 | Valuation | How many companies fall in each P/E range, and the most expensive and cheapest ones. |
 
-All interface texts live in `app/static/i18n.js`; today they are only in Spanish.
+An ES | EN switch at the top changes the page's texts, its number format and the language of the next analysis' narrations. The page starts in the language chosen on the last visit or, failing that, the browser's. All interface texts live in `app/static/i18n.js`, one dictionary per language.
 
 ## Known limitations
 
@@ -143,7 +143,7 @@ All interface texts live in `app/static/i18n.js`; today they are only in Spanish
 - `yfinance` is an unofficial client of Yahoo Finance: lookups can fail or change without notice, and some non-US symbols have no data. Failures are reported in `issues`, never dropped silently.
 - Companies with no sector in Yahoo Finance (`Unknown`), or whose lookup failed (`Unavailable`), are listed under those names but never flagged as overweight. Some `Unknown` ones are a symbol-format mismatch in Yahoo's holdings lists, e.g. Korean companies listed with the wrong exchange suffix (#43).
 - The narrations are written by a small local model and can mislabel a number or state something the data does not support (see "Example"). Each prompt has been checked by hand on a few portfolios, not measured systematically; refining them is #18 to #20, #23 and #25.
-- Narrations and the web page are in Spanish; the rest of the response is in English. Making the language configurable, Spanish or English, is #42.
+- Switching the language does not rewrite the narrations already on screen: they stay in the language they were requested in, with a notice, until the next analysis.
 - The five narrations run one after the other, each call waiting at most 30 seconds. With a cold model or a slow machine the request can take minutes (#33).
 - No short positions: a negative quantity is rejected, not modeled.
 - Single user, no authentication, meant to run locally.
@@ -166,13 +166,13 @@ CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml
 
 ### Frontend check
 
-`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload, and a full analysis of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice. Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
+`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload in both languages, the language switch, and a full analysis in English of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice, then switches back to Spanish. Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
 
 ### Capturing and previewing
 
 - `uv run python scripts/capture_analyze.py [portfolio.csv]` saves a full `/analyze` response to `data/captures/<name>.json` (git-ignored). The example above comes from one.
 - `uv run python scripts/dev_capture.py [capture.json]` copies a capture (default `data/captures/sample.json`) to `app/static/dev/capture.json` (git-ignored); then `/?dev=1` renders it at once, without calling `/analyze`, to adjust the page without waiting for the model.
-- `uv run python scripts/preview_narration.py <insight>` builds one narration prompt from a fixture in `tests/fixtures/` and prints the prompt and the model's answer, so a prompt change can be tried without running the whole analysis; `--capture <file>` builds it from a full capture instead. The fixtures hold real data and are git-ignored, so a fresh clone has none yet (#41).
+- `uv run python scripts/preview_narration.py <insight>` builds one narration prompt from a fixture in `tests/fixtures/` and prints the prompt and the model's answer, so a prompt change can be tried without running the whole analysis; `--capture <file>` builds it from a full capture instead, and `--language en` uses the English prompt. The fixtures hold real data and are git-ignored, so a fresh clone has none yet (#41).
 
 ### Runs log
 

@@ -2,12 +2,11 @@
 
 ## Next
 
-1. #42 — Generate the narrations in English (decided: configurable language, Spanish/English, frontend included; the UI texts are already centralized in `app/static/i18n.js`)
-2. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging
+1. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging (first, the light/dark mode switch agreed on 2026-11-30: small, no issue, so the audit covers it)
 
-Items 1–2 are the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40) and the symbol-suffix fix (#43).
+Item 1 is the last of the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40) and the symbol-suffix fix (#43).
 
-Synced at: a20bec8
+Synced at: cae3fa2
 
 Older entries are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); both files are ordered by date.
 
@@ -212,3 +211,58 @@ Las decisiones de estructura están en `docs/DECISIONS.md`: "The frontend is one
 
 - Cerrado por esta unidad: #16.
 - Creado: #43 (símbolos de holdings con sufijo de bolsa que Yahoo no resuelve; `post-phase-2`).
+
+## 2026-11-30 — La app en español o en inglés: narraciones, página y errores (#42)
+
+### Purpose
+
+Que la app se pueda usar y mostrar en inglés: las narraciones, que eran solo en español, y toda la página. Es el segundo issue del milestone V0.
+
+### Input
+
+El idioma que elige el usuario en la página (`es` o `en`), que viaja con cada pedido a `/analyze` como campo `language` del formulario.
+
+### Output
+
+- Un selector "ES | EN" arriba a la derecha de la página. Cambia todos los textos, el formato de los números (`33,71%` / `$ 35` en español, `33.71%` / `$35` en inglés) y el idioma en que se piden las narraciones.
+- Las cinco narraciones en inglés, con instrucciones propias escritas en inglés.
+- Los errores en el idioma elegido: los del archivo subido, el de un portafolio sin ningún ETF utilizable (con la lista de problemas debajo, en vez del JSON crudo que se mostraba antes) y el de una narración que no se pudo generar.
+- Los errores de `/analyze` llevan un `code` además del `message` en inglés: en el 400 (archivo inutilizable, con `line` o `columns` cuando corresponde) y en el 502.
+- `scripts/preview_narration.py` acepta `--language`.
+
+### Logic
+
+1. La página arranca en el idioma guardado en el navegador; si no hay ninguno, en el del navegador (español si empieza con `es`, si no inglés). El selector cambia el idioma, lo guarda y vuelve a dibujar lo que haya en pantalla.
+2. Al analizar, la página manda el CSV y el idioma. El servidor se lo pasa a cada narración.
+3. Cada narración elige los datos que van al modelo, una sola vez para los dos idiomas, y se los da a las instrucciones de ese idioma. Cada idioma tiene sus cinco módulos de instrucciones, en `app/narration/prompts/es/` y `app/narration/prompts/en/`.
+4. Cuando algo falla, el servidor responde con un código, y la página busca el texto de ese código en su diccionario. Si no lo conoce, muestra el mensaje en inglés del servidor. Lo mismo para las narraciones que no se pudieron generar, a partir de su `error`.
+
+Decisión registrada en `docs/DECISIONS.md`: "The narration language is chosen per analysis in the page, and each language has its own prompts".
+
+### Important assumptions
+
+- Errores traducidos por código en la página, no por el servidor: el servidor no sabe de idiomas para sus propios mensajes, que siguen en inglés para otros clientes de la API y para los logs. Cambió la forma del `detail` del 400, que antes era un texto suelto.
+- Idioma inicial según el navegador cuando no hay uno guardado, en vez de español siempre: el navegador integrado de VS Code arranca en inglés por eso.
+- Si se cambia de idioma con resultados en pantalla, las narraciones siguen en el idioma en que se pidieron, con un aviso, hasta el próximo análisis. El modo dev no muestra ese aviso porque la captura no dice en qué idioma está.
+- Un pedido a `/analyze` sin `language` usa español (`DEFAULT_LANGUAGE`), como antes de este cambio. Un valor que no sea `es` ni `en` da un 422.
+- Números en formato `es-AR` para el español y `en-US` para el inglés, con `Intl.NumberFormat`.
+- Las instrucciones en español quedaron idénticas: se compararon carácter por carácter las que se generan para el portafolio de ejemplo, antes y después del cambio.
+- Las instrucciones en inglés se revisaron a mano, sin compararlas con las de español: se corrieron las cinco con `preview_narration.py --language en` sobre la captura del portafolio de ejemplo, y se controló cada dato contra la captura. Cumplen lo que piden y tienen los mismos defectos que las de español con el mismo modelo: valuación dice que MU (P/E 8,7) encarece el portafolio; clases de activo dice 0,31% de cash en vez de 0,32%; sectores y overlap agregan títulos o un "Here is the answer:" antes del texto. Son temas de los refinamientos de cada instrucción (#18 a #25), no del idioma.
+- El selector es "ES | EN" con el activo resaltado. Un primer botón que mostraba el idioma al que se iba a cambiar se confundía con el idioma actual.
+- `scripts/frontend_check.py` guarda el español antes de abrir la página, así no depende del idioma del navegador.
+
+### Location
+
+`app/narration/prompts/` (nuevo), los cinco `app/narration/<insight>.py`, `app/narration/registry.py`, `app/narration/__init__.py` (la forma fija de los módulos de narración, actualizada), `app/main.py`, `app/parser/portfolio_parser.py`, `app/types.py`, `app/static/` (`i18n.js`, `app.js`, `cards.js`, `index.html`, `style.css`), `scripts/preview_narration.py`, `scripts/frontend_check.py`: `cae3fa2`.
+
+### Tests
+
+- 209 tests y `uv run mypy app/` sin errores. Los tests existentes se ajustaron a las firmas nuevas y al `detail` con `code`; no se agregaron tests. Sugeridos y no escritos: que las instrucciones en inglés se armen para cada narración, y que el 502 y el `missing_columns` lleven su código.
+- `scripts/frontend_check.py` contra Yahoo y Ollama reales, OK: textos y errores del formulario en español, el 400 en español y en inglés, el cambio de idioma guardado, un análisis completo en inglés (tarjetas, números en formato inglés, sin aviso de idioma) y la vuelta al español con esas narraciones (títulos y números en español, narraciones sin tocar, aviso visible).
+- `scripts/smoke_test.py` OK (en español, el idioma por defecto).
+- Forzado a mano en el navegador, en los dos idiomas: un portafolio con un ticker inexistente (502 con la lista de problemas) y el modelo apagado (aviso traducido de narración no disponible).
+- Lo visual se revisó con capturas de Chrome sin interfaz en los dos idiomas, y el usuario lo probó en su navegador.
+
+### Issues
+
+- Cerrado por esta unidad: #42.

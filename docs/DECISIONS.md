@@ -4,6 +4,14 @@ Log of real choices between technical or product alternatives, most recent first
 
 Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this file keeps the ones still in force.
 
+## The narration language is chosen per analysis in the page, and each language has its own prompts
+**Date:** 2026-11-30
+**Chose:** An ES/EN switch in the page sends `language` with each `/analyze`; every insight has one prompt module per language in `app/narration/prompts/<language>/`, written separately, while the narration module selects the data once for both.
+**Rejected:**
+- A server-wide language from an environment variable — showing the demo in the other language would need a restart.
+- One prompt text that only swaps the "answer in X" line — the user wants each language's instructions written in that language, with nothing shared.
+**Source:** #42; commit `cae3fa2`.
+
 ## The frontend is one card per insight, with charts drawn in plain HTML/CSS
 **Date:** 2026-11-30
 **Chose:** `app/static/cards.js` holds one render function per insight in an `INSIGHT_CARDS` list (chart, then narration); `app.js` only runs the form and the request and isolates a failing card. Charts are hand-drawn HTML/CSS, no library.
@@ -20,6 +28,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - The backend sending the UI texts — couples every label to an API change, for texts only the page uses.
 - Leaving texts inline in `index.html`, `app.js` and `cards.js` — switching language would mean editing three files per text.
 **Source:** #16, #42; commit `f0dc6b0`.
+**Refined 2026-11-30:** #42 added `en`; the language comes from an ES/EN switch in the page (see "The narration language is chosen per analysis in the page, and each language has its own prompts").
 
 ## The sample portfolio is a 1,000 USD, 16-ETF portfolio that exercises every analysis
 **Date:** 2026-11-27
@@ -109,6 +118,7 @@ Superseded decisions are in [DECISIONS_ARCHIVE.md](DECISIONS_ARCHIVE.md); this f
 - Translating the prompts too — their language instructs the model about its answer, it isn't a backend message.
 **Why:** The frontend still shows Spanish text; it will be rebuilt (#16) and the UI language is in the watch list (#36).
 **Source:** #31 (stages 2 and 3); commit `5601011`.
+**Superseded 2026-11-30 (in part):** the prompts and the model's answers are now Spanish or English per request (see "The narration language is chosen per analysis in the page, and each language has its own prompts"); backend error messages are still English.
 
 ## The runs log keeps the commit and a dirty flag, not the diff or the untracked file names
 **Date:** 2026-10-03
