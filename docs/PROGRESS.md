@@ -3,10 +3,11 @@
 ## Next
 
 1. #42 — Generate the narrations in English (decided: configurable language, Spanish/English, frontend included; the UI texts are already centralized in `app/static/i18n.js`)
+2. #44 — Pre-V0 audit: run the whole app end to end in both languages before tagging
 
-Item 1 is the last open issue of the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40) and the symbol-suffix fix (#43).
+Items 1–2 are the `V0` milestone (a demoable version: frontend over the five insights, usable in English); closing it is tagged in git. The order after V0 is not decided yet: candidates are the prompt refinement passes (`phase-2-refinement`), geographic exposure (#37–#40) and the symbol-suffix fix (#43).
 
-Synced at: e4a621e
+Synced at: a20bec8
 
 Older entries are in [PROGRESS_ARCHIVE.md](PROGRESS_ARCHIVE.md); both files are ordered by date.
 
