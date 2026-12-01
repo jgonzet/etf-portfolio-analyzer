@@ -9,7 +9,9 @@ from the backend in Spanish, the light/dark switch, the language switch, the sam
 and a full /analyze run in English (sample portfolio plus an invalid ticker,
 so the data-issues notice shows), then switching back to Spanish with those
 English narrations on screen (sector names translated), and finally a
-rejected upload that must clear those results. The page always starts in Spanish and light
+rejected upload that must clear those results, and a full run in Spanish.
+The narrations of both full runs must be in the language requested (a rough
+check: which language's common words dominate). The page always starts in Spanish and light
 (the harness saves those choices first). Hits real yfinance/Ollama, like the smoke test.
 
 Needs Google Chrome or Chromium on PATH. Usage: uv run python scripts/frontend_check.py
@@ -171,6 +173,18 @@ async function run() {
   failed.languageNotice = visibleNotice(doc);
   out.failAfterRun = failed;
 
+  // The same sample, now in Spanish: narrations requested in Spanish, nothing left from before.
+  fillManual(win, sampleRows);
+  const fullEs = await submitAndWait(win);
+  fullEs.cards = [...doc.querySelectorAll("#cards .card h2")].map((h) => h.textContent);
+  fullEs.cardErrors = [...doc.querySelectorAll("#cards .card .error")].map((p) => p.textContent);
+  fullEs.narrations = [...doc.querySelectorAll("#cards .card .narration")].map((p) => p.textContent);
+  fullEs.values = [...doc.querySelectorAll("#cards .hbar-value")].map((s) => s.textContent);
+  fullEs.sectorLabels = [...doc.querySelectorAll("#cards .card:first-child .hbar-label")].map((s) => s.textContent);
+  fullEs.issues = [...doc.querySelectorAll("#data-issues li")].map((li) => li.textContent);
+  fullEs.languageNotice = visibleNotice(doc);
+  out.fullRunEs = fullEs;
+
   document.getElementById("result").textContent = JSON.stringify(out);
 }
 run().catch((err) => (document.getElementById("result").textContent = JSON.stringify({ harnessError: String(err) })));
@@ -214,6 +228,17 @@ def _run_harness(chrome: str) -> dict:
     if "harnessError" in result:
         raise SmokeTestFailure(f"Harness error: {result['harnessError']}")
     return result
+
+
+# Rough language check for the narrations: which language's common words dominate.
+_SPANISH_WORDS = re.compile(r"\b(el|la|los|las|que|del|una|con|por)\b", re.IGNORECASE)
+_ENGLISH_WORDS = re.compile(r"\b(the|and|of|with|which|this|that|is)\b", re.IGNORECASE)
+
+
+def _written_in(narrations: list[str]) -> str:
+    """`es` or `en`, whichever language's common words appear more often across `narrations`."""
+    text = " ".join(narrations)
+    return "es" if len(_SPANISH_WORDS.findall(text)) > len(_ENGLISH_WORDS.findall(text)) else "en"
 
 
 def _check(condition: bool, message: str, failures: list[str]) -> None:
@@ -275,6 +300,7 @@ def _run_checks(result: dict) -> list[str]:
     _check(len(full["narrations"]) > 0, "fullRun: no narration text shown", failures)
     _check(full["cards"][0] == "Sector exposure", f"fullRun: card titles not in English: {full['cards']}", failures)
     _check(full["languageNotice"] is None, f"fullRun: language notice shown: {full['languageNotice']!r}", failures)
+    _check(_written_in(full["narrations"]) == "en", f"fullRun: narrations not in English: {full['narrations']}", failures)
     _check(
         any(re.search(r"\d\.\d+%", v) for v in full["values"]),
         f"fullRun: percentages not in English format: {full['values']}",
@@ -310,6 +336,26 @@ def _run_checks(result: dict) -> list[str]:
         f"failAfterRun: the previous analysis is still on screen after a failed one: {failed}",
         failures,
     )
+    es = result["fullRunEs"]
+    _check(es["error"] is None, f"fullRunEs: unexpected error {es['error']!r}", failures)
+    _check(len(es["cards"]) == EXPECTED_CARDS, f"fullRunEs: expected {EXPECTED_CARDS} cards, got {es['cards']}", failures)
+    _check(not es["cardErrors"], f"fullRunEs: cards failed to render: {es['cardErrors']}", failures)
+    _check(es["cards"][:1] == ["Exposición por sector"], f"fullRunEs: card titles not in Spanish: {es['cards']}", failures)
+    _check("Tecnología" in es["sectorLabels"], f"fullRunEs: sector names not in Spanish: {es['sectorLabels']}", failures)
+    _check(
+        any(re.search(r"\d,\d+%", v) for v in es["values"]),
+        f"fullRunEs: percentages not in Spanish format: {es['values']}",
+        failures,
+    )
+    _check(es["languageNotice"] is None, f"fullRunEs: language notice shown: {es['languageNotice']!r}", failures)
+    _check(len(es["narrations"]) > 0, "fullRunEs: no narration text shown", failures)
+    _check(_written_in(es["narrations"]) == "es", f"fullRunEs: narrations not in Spanish: {es['narrations']}", failures)
+    _check(
+        not any(INVALID_TICKER in issue for issue in es["issues"]),
+        f"fullRunEs: issues left over from the previous run: {es['issues']}",
+        failures,
+    )
+
     _check(any(INVALID_TICKER in issue for issue in full["issues"]), f"fullRun: invalid ticker not in issues: {full['issues']}", failures)
     _check(not full["devBannerVisible"], "fullRun: dev banner visible outside dev mode", failures)
     return failures
