@@ -438,10 +438,30 @@ class PEExtremes(TypedDict):
     cheapest: list[PECompanyEntry]
 
 
+MarketPosition = Literal["below", "in_line", "above"]
+
+
+class MarketComparison(TypedDict):
+    """Company-level median P/E against a fixed market reference P/E."""
+
+    reference_pe: float
+    reference_source: str
+    position: MarketPosition
+
+
+class NamedPECompany(TypedDict):
+    """A company the valuation narration must name, and which extreme list it comes from."""
+
+    company: PECompanyEntry
+    side: Literal["cheapest", "most_expensive"]
+    market_position: MarketPosition
+
+
 class ValuationResult(TypedDict):
     portfolio_weighted: ValuationWeighted
     pe_distribution: PEDistribution
     pe_extremes: PEExtremes
+    market_comparison: MarketComparison | None
 
 
 class MetricStatus(TypedDict):

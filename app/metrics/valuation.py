@@ -11,6 +11,8 @@ from app.metrics.context import MetricContext
 from app.metrics.registry import MetricUnavailableError, register_metric
 from app.types import (
     ExposureBySymbol,
+    MarketComparison,
+    MarketPosition,
     PECompanyEntry,
     PEDistribution,
     PEDistributionBin,
@@ -26,6 +28,16 @@ from app.types import (
 PE_BIN_WIDTH = 5.0
 PE_BIN_MAX = 50.0
 PE_TOP_N = 5
+
+# A P/E (the company-level median, or a single company's) is compared against
+# the global market's trailing P/E: below MARKET_REFERENCE_PE - MARKET_NEUTRAL_BAND
+# reads as cheaper than the market, above + band as more expensive, in between
+# as in line. A fixed,
+# dated constant: it goes stale and needs updating by hand. The comparison is
+# approximate (the reference is cap-weighted, the median is not).
+MARKET_REFERENCE_PE = 23.0
+MARKET_REFERENCE_SOURCE = "MSCI ACWI trailing P/E, July 2026"
+MARKET_NEUTRAL_BAND = 3.0
 
 
 def _pe_bin_bounds() -> list[tuple[str, float | None, float | None]]:
@@ -69,6 +81,26 @@ def _pe_entry(company: ExposureBySymbol, total_usd: float) -> PECompanyEntry:
     }
 
 
+def market_position(pe: float) -> MarketPosition:
+    """Place a P/E below, in line with or above the market reference, using the neutral band."""
+    if pe < MARKET_REFERENCE_PE - MARKET_NEUTRAL_BAND:
+        return "below"
+    if pe > MARKET_REFERENCE_PE + MARKET_NEUTRAL_BAND:
+        return "above"
+    return "in_line"
+
+
+def _market_comparison(median_pe: float | None) -> MarketComparison | None:
+    """Compare the median P/E against the market reference; None without a median."""
+    if median_pe is None:
+        return None
+    return {
+        "reference_pe": MARKET_REFERENCE_PE,
+        "reference_source": MARKET_REFERENCE_SOURCE,
+        "position": market_position(median_pe),
+    }
+
+
 @register_metric("valuation")
 def compute(ctx: MetricContext) -> dict:
     # (rounded USD exposure, rounded P/E) per ETF that has equity holdings data
@@ -108,5 +140,6 @@ def compute(ctx: MetricContext) -> dict:
             "portfolio_weighted": {"pe": weighted_pe},
             "pe_distribution": pe_distribution,
             "pe_extremes": pe_extremes,
+            "market_comparison": _market_comparison(pe_distribution["median_pe"]),
         }
     }
