@@ -2,7 +2,7 @@
 
 This document describes the current state of the MVP's insights: what field
 enriches the shared dataset, who consumes it (chart, KPI, or LLM narration),
-and what tentative narration direction is being considered for the LLM.
+what the narration is meant to say, and what each chart shows.
 
 This is not a decision log (that lives in `DECISIONS.md`) — it's the
 reference for "how the data layer is shaped today." It gets updated whenever
@@ -20,15 +20,17 @@ sum that Python can already resolve is delegated to the LLM.
 - **KPI** → number/table shown directly on the dashboard, no LLM involved.
 - **Chart** → feeds a specific frontend visualization.
 
-**Note on "narration direction" sections below:** all 5 insights are closed
-as of 2026-09-18 (overlap and sector exposure closed that date; concentration,
-asset class, and valuation on 2026-09-17). Their "Narration direction"/
-"Visualization direction" sections and draft prompts reflect an actual
-decision made in conversation with the user, not a hypothesis — still not
-implemented in `llm.py` for the 4 new insights (that's Fase 2; sectors'
-prompt is the one exception already wired into `llm.py` today). The design
-itself isn't open for silent revision — a real change needs a new
-conversation, not just an edit here.
+**Note on "narration direction" and "visualization direction" sections
+below:** all 5 insights are closed as of 2026-09-18 (overlap and sector
+exposure closed that date; concentration, asset class, and valuation on
+2026-09-17). Those sections reflect an actual decision made in conversation
+with the user, not a hypothesis, and aren't open for silent revision — a real
+change needs a new conversation, recorded here as a dated note.
+
+**Where things live:** each insight's prompt is in `app/narration/<insight>.py`
+and its charts in `app/static/cards.js`. The draft prompts this document used
+to carry were removed on 2026-11-30 (#16): the code is the only copy, so the
+two can't drift.
 
 ---
 
@@ -79,13 +81,8 @@ just the ones actually held). Deliberately **stricter** multipliers than
 concentration.py's holding-level 2x/3x — `SECTOR_MODERATE_MULTIPLIER = 1.5`,
 `SECTOR_HIGH_MULTIPLIER = 2.0` in `sector_exposure.py`, both named constants
 so they're easy to retune, a starting point rather than a final call. This
-was a deliberate full replacement, not an addition alongside the old field
-— unlike every other insight this session, this one required touching
-`app/services/llm.py`'s already-live prompt (`_build_prompt` now reads
-`concentration_level` and marks `[MODERADO]`/`[ALTO]` instead of
-`[CONCENTRADO]`), since `is_concentrated` was the one field from this whole
-block of work that had a real, already-wired consumer outside of drafts —
-see `docs/DECISIONS.md` for the full reasoning.
+was a deliberate full replacement, not an addition alongside the old field;
+the prompt marks the levels as `[MODERADO]`/`[ALTO]`.
 
 `missing_sectors` is a plain list of names (yfinance's own 11-sector
 taxonomy, see `KNOWN_SECTORS` in `sector_exposure.py`) — **deliberately no
@@ -117,54 +114,11 @@ sectors only, already sorted descending). `missing_sectors` → Narration
 **Visualization direction (closed 2026-09-18):** a bar chart of the present
 sectors only, from `sectors` (already sorted descending, no frontend
 sorting needed anymore), plus a simple callout/badge next to it listing
-`missing_sectors` by name — not a second chart, just a list. This is the
-one insight with a real, already-live frontend consumer today
-(`app/static/app.js::renderSectors`, a plain table) — that table doesn't
-yet render `concentration_level`, `exposure_pct_by_etf`, or
-`missing_sectors` at all; updating it is explicitly deferred to the
-upcoming frontend session, not done here.
+`missing_sectors` by name — not a second chart, just a list.
+— Built 2026-11-30 (#16): horizontal bars colored by `concentration_level`,
+`exposure_pct_by_etf` in each bar's tooltip, `missing_sectors` as chips
+below.
 
-**Tentative narration prompt (draft, starting point for Fase 2 — note: this
-one already has a REAL prompt live in `llm.py` today, updated in this
-session to use `concentration_level`; the draft below is what a from-scratch
-Fase 2 rewrite could look like, folding in `missing_sectors`, which the
-current live prompt doesn't mention at all yet):**
-
-```
-Sos un analista financiero. A continuación tenés la exposición sectorial
-agregada de un portfolio de ETFs, ya resuelta — sectores presentes con su
-nivel de concentración, y sectores en los que el portafolio no tiene nada.
-
-Sectores presentes (ya ordenados de mayor a menor, con qué ETF aporta más y
-si están marcados por sobre-concentración):
-- Technology: 70.99% ($1101.44), principalmente vía VOO (74%). Nivel: ALTO.
-- Financial Services: 19.34% ($300.00), 100% vía VOO. Nivel: normal.
-- ...
-
-Sectores sin ninguna exposición: Healthcare, Real Estate, Utilities, ...
-
-Criterio de análisis:
-- Los niveles ALTO/MODERADO ya están calculados comparando cada sector
-  contra un reparto parejo entre los sectores que sí tenés — no repitas ese
-  cálculo ni lo cuestiones.
-- Prestá atención al overlap silencioso: si un sector marcado ALTO viene de
-  más de un ETF, el efecto diversificador de "tener varios ETFs" es más
-  aparente que real.
-- La lista de sectores sin exposición es un hecho aparte, no una alerta de
-  la misma naturaleza que la concentración — mencionala siempre, incluso si
-  no hay ningún sector concentrado.
-
-Tu respuesta (4-6 oraciones, en español, directa y accionable):
-1. Si hay sectores ALTO o MODERADO, identificalos y explicá el riesgo,
-   priorizando los ALTO. Si no hay ninguno, indicá que la cartera está en
-   un rango razonable en cuanto a concentración.
-2. Mencioná los sectores sin exposición como dato aparte — no es lo mismo
-   "tenés demasiado en Technology" que "no tenés nada en Real Estate", son
-   dos observaciones distintas.
-3. Sugerí una dirección de diversificación general, sin recomendar tickers
-   o ETFs específicos.
-4. No uses frases genéricas tipo "consulte a un asesor financiero".
-```
 
 ---
 
@@ -175,8 +129,8 @@ essentially the same underlying companies? And actionably: if I sell one ETF,
 how much of that exposure do I still have covered by the others?
 
 **Data — shared holdings** (holding level; filters `ExposureBySymbol` where
-`len(exposure_by_etf) >= 2`) — closed and implemented 2026-09-18
-(`app/metrics/overlap.py`):
+`len(exposure_by_etf) >= 2`, sorted by `total_exposure` descending since
+2026-11-30) — closed and implemented 2026-09-18 (`app/metrics/overlap.py`):
 
 ```json
 "overlap": {
@@ -219,9 +173,9 @@ strictly greater than `overlap.overall_overlap_pct` (the portfolio-wide
 baseline above, not a fixed cutoff) — can flag more than one ETF, not just
 the single highest.
 
-**Consumers:** `shared_holdings` → expandable panel (manual exploration,
-**not narrated** — never reaches the LLM prompt) **and** Chart
-(`exposure_pct_by_etf` backs a per-holding pie/donut, see below).
+**Consumers:** `shared_holdings` → Chart only, **not narrated** — never
+reaches the LLM prompt (`exposure_pct_by_etf` backs the per-holding split,
+see below).
 `overlap.overall_overlap_pct` → Narration headline **and** KPI. `overlap_by_etf`
 → Narration **and** Chart (bar per ETF, reusing the same sorted data, no new
 fields needed for that).
@@ -245,9 +199,6 @@ not replaced.
 3. `shared_holdings`/`exposure_pct_by_etf` back the per-holding chart, not
    prose — same rule as `pe_distribution.bins` in valuation: that's what the
    chart is for, narration doesn't read out holding-by-holding splits.
-4. When `expense_ratio` (see below) shows a meaningful cost gap between a
-   highly-overlapping pair, cost may be worth mentioning as an additional
-   tiebreaker — still a hypothesis, not re-evaluated in this pass.
 
 **Visualization direction (closed 2026-09-18):**
 1. **Bar chart, one bar per ETF** from `overlap_by_etf` (already existed as
@@ -260,37 +211,14 @@ not replaced.
    proxy for wanting more direct exposure to it. The chart lets the user
    judge for themselves rather than the system judging for them.
 
-**Tentative narration prompt (draft, starting point for Fase 2 — not
-implemented, `llm.py` untouched):**
+— Changed 2026-11-30 (#16), decided with the user while reviewing the built
+charts: (1) the bar chart shows only ETFs with `retained_if_removed_pct > 0`;
+the rest are listed by name in one line ("Sin overlap: ..."), since a column
+of empty bars said nothing. (2) The per-holding donuts became one stacked
+column per shared holding (each ETF's % written inside its segment, one
+color per ETF across all columns), capped at the top 10 by `total_exposure`
+with a "y N más" line — many donuts took too much space and read poorly.
 
-```
-Sos un analista financiero. A continuación tenés cuánta superposición hay
-entre los ETFs del portfolio del usuario — empresas que aparecen en más de
-uno de sus ETFs a la vez.
-
-Superposición general del portafolio: {overall_overlap_pct}% de la plata
-total está en empresas que tenés repetidas en 2 o más ETFs.
-
-ETFs con superposición por encima del promedio del portafolio (ya
-identificados, ordenados de mayor a menor):
-{overlap_by_etf filtrado a above_portfolio_average=true: etf, retained_if_removed_pct}
-
-Criterio de análisis:
-- overall_overlap_pct y qué ETFs están por encima del promedio ya están
-  calculados — no vuelvas a compararlos ni a decidir el umbral.
-- retained_if_removed_pct significa "si vendieras este ETF, qué % de esa
-  plata seguirías teniendo cubierta por tus otros ETFs" — no asumas que
-  "alta superposición" es necesariamente malo, puede ser una decisión
-  consciente del usuario (ej: querer más exposición a ciertas empresas).
-- No hagas comparaciones ETF contra ETF de a pares — el dato ya está resuelto
-  a nivel portafolio.
-
-Tu respuesta (2-4 oraciones, en español, directa):
-1. Decí el nivel general de superposición del portafolio.
-2. Si hay ETFs marcados por encima del promedio, nombralos — sin asumir que
-   hay que vender ninguno, solo señalando el dato.
-3. No sugieras qué ETF específico vender ni qué comprar en su lugar.
-```
 
 **Scalability note:** the calculation is per holding shared across N ETFs at
 once (not built from hand-paired combinations), so a holding present in 3+
@@ -342,9 +270,8 @@ very few holdings on purpose doesn't get flagged just for being small (see
 **Visualization direction (closed 2026-09-17)** — bar chart, top 20 + rest,
 same underlying data as `holdings` but a different consumer (no LLM
 involved, pure chart data). Confirmed as the right shape for "which are my
-biggest holdings"; no frontend renders it yet (`app/static/app.js` today
-only renders the `sectors` table), so this is written for the future
-frontend session, not against an existing UI.
+biggest holdings". — Built 2026-11-30 (#16) as horizontal bars colored by
+`portfolio_overweight_level`, with `rest` as a final gray bar.
 
 ```json
 "top_holdings_chart": {
@@ -376,8 +303,8 @@ this reason; render them with distinct visual treatment (e.g. different
 styling, not just another bar in the same scale).
 
 **Consumers:** `concentration.holdings` → Narration. `top_holdings_chart` →
-Chart (vertical bars, top 20 + one final bar grouping the rest, styled
-separately per the constraint above).
+Chart (bars, top 20 + one final bar grouping the rest, styled separately per
+the constraint above).
 
 **Narration direction (closed 2026-09-17):** the overweight levels are
 already computed — the LLM's job is only to read and phrase them, never to
@@ -394,46 +321,6 @@ NVDA") — `sector_overweight_level` already tells the LLM when that's worth
 mentioning. Don't sort or judge by `pct_of_portfolio`/`pct_of_sector` alone:
 the precomputed levels are what should drive what gets mentioned.
 
-**Tentative narration prompt (draft, starting point for Fase 2 — not
-implemented, `llm.py` untouched):**
-
-```
-Sos un analista financiero. A continuación tenés las empresas (holdings) del
-portfolio del usuario en las que más plata tiene invertida, sumando lo que
-aporta cada uno de sus ETFs. El análisis de sobre-exposición ya está
-resuelto en Python — no hace falta que lo vuelvas a calcular.
-
-Datos del portfolio (empresa: sector, exposición en USD, % del portafolio,
-% del sector, en cuántos ETFs aparece, nivel de sobre-exposición vs.
-portafolio, nivel de sobre-exposición vs. su sector):
-- NVDA (Technology): $730, 36.5% del portafolio, 62.0% del sector, 2 ETFs
-  (VOO, QQQ). Sobre-exposición vs. portafolio: ALTA. Sobre-exposición vs.
-  sector: MODERADA.
-- ...
-
-Criterio de análisis:
-- ALTA y MODERADA ya están calculadas comparando la plata real invertida en
-  cada empresa contra un reparto parejo esperado (100% dividido la cantidad
-  de empresas del portafolio, o de su sector). No cuestiones ni recalcules
-  ese criterio, tomalo como un dato dado.
-- Priorizá las empresas marcadas ALTA. Si hay varias, dale prioridad a las
-  que aparecen en pocos ETFs — esas se resuelven con una sola venta.
-- Si una empresa tiene % de sector alto además de sobre-exposición de
-  sector ALTA o MODERADA, señalá que la concentración de ese sector viene
-  principalmente de ella.
-- No listes cada empresa una por una: resumí el panorama general y bajá a
-  1-2 ejemplos concretos como mucho.
-- No uses frases genéricas tipo "consulte a un asesor financiero".
-
-Tu respuesta (3-5 oraciones, en español, directa y accionable):
-1. Si hay empresas marcadas ALTA, identificalas y explicá el riesgo que
-   representan. Si no hay ninguna, indicá que no hay sobre-exposición
-   relevante a nivel empresa.
-2. Si corresponde, señalá si esa sobre-exposición viene acompañada de una
-   concentración de sector fuerte (ver arriba).
-3. Sugerí una dirección de acción concreta (ej: reducir posición en X),
-   sin sugerir tickers/ETFs de reemplazo específicos.
-```
 
 **Open pending items:**
 - **Distribution histogram** ("how many companies fall into each % of
@@ -497,8 +384,8 @@ dropped — `*_breakdown` supersedes them with the same ordering plus the
 dollar amount and % already attached, so nothing reads the old rankings
 anymore.
 
-**Consumers:** `portfolio` → KPI (dashboard summary) **and** the headline
-narration fact. `by_etf` → KPI (per-ETF table). `bond_breakdown` /
+**Consumers:** `portfolio` → Chart **and** the headline narration fact.
+`by_etf` → Chart (non-stock part per ETF, see below). `bond_breakdown` /
 `cash_breakdown` / `preferred_breakdown` → Narration, but only as backup for
 a follow-up question, not proactively — see below.
 
@@ -524,40 +411,6 @@ classification here — the headline `portfolio` split is just stated as-is,
 without judging it as good or bad, and the breakdown data is purely
 descriptive support for a follow-up question.
 
-**Tentative narration prompt (draft, starting point for Fase 2 — not
-implemented, `llm.py` untouched):**
-
-```
-Sos un analista financiero. A continuación tenés la composición del
-portfolio del usuario en acciones, bonos, cash y acciones preferentes, ya
-calculada y ponderada por lo que realmente tiene invertido en cada ETF.
-
-Composición del portafolio: {stock_pct}% acciones, {bond_pct}% bonos,
-{cash_pct}% cash, {preferred_pct}% preferentes.
-
-Respaldo por categoría, por si el usuario pregunta "¿de dónde viene esto?"
-(ETF: monto en USD, % que representa dentro de esa categoría — ya ordenado
-de mayor a menor):
-- Bonos: {top 5 de bond_breakdown.top}, más ${bond_breakdown.rest.usd}
-  ({bond_breakdown.rest.pct_of_category}%) repartido en
-  {bond_breakdown.rest.count} ETFs más.
-- Cash: {mismo formato con cash_breakdown}
-- Preferentes: {mismo formato con preferred_breakdown}
-
-Criterio de análisis:
-- Los % de composición y de cada breakdown ya están calculados, no
-  recalcules ni cuestiones esos números.
-- No hay un umbral de "esto es mucho/poco" para esta métrica en particular
-  — no la trates como una alerta. Simplemente informá la composición real.
-
-Tu respuesta (2-4 oraciones, en español, directa):
-1. Decí la composición del portafolio tal cual está (acciones vs. el resto).
-2. Si el bond_pct, cash_pct o preferred_pct del portafolio es notoriamente
-   bajo o nulo, mencionalo como dato relevante (poco colchón defensivo).
-3. No entres en el detalle por ETF del respaldo (`*_breakdown`) a menos que
-   el usuario pregunte específicamente por una categoría — esa parte del
-   dato existe para responder ese follow-up, no para el resumen inicial.
-```
 
 **Visualization direction (closed 2026-09-17)** — two charts, both reusing
 data that already exists, no new fields needed:
@@ -573,12 +426,21 @@ data that already exists, no new fields needed:
    specifically decided not to need (see narration direction above) — can
    be revisited later if the chart turns out too busy in practice.
 
+— Changed 2026-11-30 (#16), decided with the user while reviewing the built
+charts: with a ~99% stock portfolio both charts were almost entirely one
+color and said nothing. Now: (1) the donut became a single thin 100% bar
+with a legend of the 4 categories; (2) the per-ETF chart shows only the
+non-stock part, as one stacked column per ETF (bond/cash/preferred), sorted
+by that non-stock total and scaled to the largest one rather than to 100%.
+ETFs with exactly 0% non-stock are left out — that drops only zeros, not a
+"significant content" threshold, so the rejection above still holds.
+
 **Rendering note (no data change, just a heads-up for the frontend
 session):** `stock_pct + bond_pct + cash_pct + preferred_pct` doesn't
 always add up to exactly 100 — yfinance's `convertible`/`other` categories
 are dropped (see below), so a couple of percentage points can go
 unaccounted for. If the frontend wants to flag that gap (e.g. a small
-"X% unclassified" badge on the pie chart), it's a plain subtraction from
+"X% unclassified" note by the composition bar), it's a plain subtraction from
 numbers already on hand (`100 - (stock_pct + bond_pct + cash_pct +
 preferred_pct)`) — no new backend field required for that either.
 
@@ -594,31 +456,16 @@ volume.
 
 **Question it answers:** is the portfolio paying a premium for what it holds
 (growth) or trading cheap relative to what the underlying companies generate
-(value)? And specifically: is any ETF in the portfolio an outlier in
-valuation style compared to the rest?
+(value)?
 
-**What each ratio means** (same underlying idea in all 4: how many dollars
-you pay per dollar of some real economic measure — higher = more expensive/
-growth-styled, lower = cheaper/value-styled):
-- **P/E** (price / earnings): dollars paid per dollar of company profit.
-- **P/B** (price / book value): dollars paid relative to the company's
-  accounting net worth (assets minus debts).
-- **P/S** (price / sales): dollars paid relative to revenue — useful for
-  companies that aren't profitable yet.
-- **P/CF** (price / cash flow): dollars paid relative to the actual cash
-  the company generates (not accounting profit — real cash).
+**P/E** (price / earnings): dollars paid per dollar of company profit —
+higher = more expensive/growth-styled, lower = cheaper/value-styled.
 
-**Narration scope decided 2026-09-17:** narration focuses on **P/E only** —
-it's the most widely understood of the 4, and repeating the same
-cheap/expensive verdict once per ratio would be redundant, not more
-informative. `pb`, `ps`, and `pcf` — and the ETF-level `spread`/style-outlier
-angle described in the original design below — are **kept exactly as they
-were, untouched, not narrated for now**. Nothing was removed or trimmed:
-extra data that isn't actively narrated yet is preferred over losing it, in
-case this gets extended to the other 3 ratios or to ETF-level style-outlier
-narration later. If/when that happens, it plugs into the same `by_etf` /
-`spread` fields already in the dataset — no re-design needed, just a
-decision to start narrating them too.
+**Scope:** P/E only. Narration was limited to P/E on 2026-09-17 (the most
+widely understood ratio; one cheap/expensive verdict per ratio was
+redundant). P/B, P/S, P/CF, the per-ETF ratios and the ETF-level spread were
+kept as unused data until 2026-10-03, when the slimming review removed them
+(#31): nothing read them.
 
 **Data** (yfinance's `equity_holdings` per ETF, plus, closed and implemented
 2026-09-17, company-level P/E data from `app/services/market_data_provider.py
@@ -627,17 +474,7 @@ came at no extra fetch cost):
 
 ```json
 "valuation": {
-  "by_etf": [
-    {"etf": "VOO", "pe": 25.16, "pb": 5.20, "ps": 3.65, "pcf": 19.22, "usd_exposure": 1000},
-    {"etf": "QQQ", "pe": 29.21, "pb": 8.61, "ps": 6.20, "pcf": 22.94, "usd_exposure": 700}
-  ],
-  "portfolio_weighted": {"pe": 26.65, "pb": 6.61, "ps": 4.72, "pcf": 20.79},
-  "spread": {
-    "pe": {"min": {"etf": "VOO", "value": 25.16}, "max": {"etf": "QQQ", "value": 29.21}, "delta": 4.05},
-    "pb": {"min": {"etf": "VOO", "value": 5.20}, "max": {"etf": "QQQ", "value": 8.61}, "delta": 3.41},
-    "ps": {"min": {"etf": "VOO", "value": 3.65}, "max": {"etf": "QQQ", "value": 6.20}, "delta": 2.55},
-    "pcf": {"min": {"etf": "VOO", "value": 19.22}, "max": {"etf": "QQQ", "value": 22.94}, "delta": 3.72}
-  },
+  "portfolio_weighted": {"pe": 26.65},
   "pe_distribution": {
     "bins": [
       {"label": "< 5", "min": null, "max": 5.0, "count": 0},
@@ -685,10 +522,9 @@ tiny." Companies with no meaningful trailing P/E (`pe: null` upstream —
 common for unprofitable companies) are excluded from bins, median, and
 extremes entirely; counted separately in `companies_without_pe`.
 
-**Consumers:** `portfolio_weighted` → KPI (summary, all 4 ratios, unchanged).
+**Consumers:** `portfolio_weighted` → KPI **and** narration.
 `pe_distribution` → Chart (bar chart of the bins) **and** narration headline
-material. `pe_extremes` → Narration. `by_etf` + `spread` → available data,
-not currently narrated (see narration scope above).
+material. `pe_extremes` → Narration **and** two tables.
 
 **Narration direction (closed 2026-09-17, P/E only):**
 1. State the portfolio's overall P/E positioning using `median_pe` (and,
@@ -705,71 +541,9 @@ not currently narrated (see narration scope above).
 a boxplot that was considered and rejected (boxplots need the viewer to
 already understand quartiles/whiskers, not assumed here). `pe_extremes`
 backs a simple "most expensive / cheapest" table, no chart needed for that
-part.
+part. — Built 2026-11-30 (#16): vertical columns with each bin's count on
+top and a one-line caption saying each column counts companies.
 
-**Tentative narration prompt (draft, starting point for Fase 2 — not
-implemented, `llm.py` untouched):**
-
-```
-Sos un analista financiero. A continuación tenés el perfil de valuación del
-portfolio del usuario, a nivel empresa (P/E = cuántos dólares paga por cada
-dólar de ganancia de la empresa — más alto es más caro/estilo crecimiento,
-más bajo es más barato/estilo valor).
-
-P/E mediana del portafolio (a nivel empresa): {median_pe}.
-P/E promedio ponderado (a nivel ETF, dato de referencia): {portfolio_weighted.pe}.
-
-Empresas más caras (ya ordenadas, con cuánto pesan en el portafolio):
-{pe_extremes.most_expensive: symbol, pe, pct_of_portfolio}
-
-Empresas más baratas (ya ordenadas, con cuánto pesan en el portafolio):
-{pe_extremes.cheapest: symbol, pe, pct_of_portfolio}
-
-Criterio de análisis:
-- median_pe y los extremos ya están calculados y ordenados — no vuelvas a
-  calcular ni cuestionar esos números.
-- {companies_without_pe} empresas no tienen P/E válido (comunes en empresas
-  no rentables) y ya están excluidas de todo lo anterior — no las menciones
-  como un dato faltante, es esperable.
-- Si median_pe y portfolio_weighted.pe difieren bastante, mencionalo: indica
-  que unas pocas empresas caras están empujando el promedio hacia arriba,
-  mientras la mediana refleja mejor a la mayoría.
-
-Tu respuesta (3-5 oraciones, en español, directa):
-1. Decí si el portafolio en general paga caro (crecimiento) o barato (valor)
-   por sus empresas, usando la mediana como referencia principal.
-2. Nombrá 1-2 empresas puntuales que expliquen ese resultado (de
-   pe_extremes), priorizando las que además pesan bastante del portafolio
-   (`pct_of_portfolio` alto), no solo las más extremas en P/E.
-3. No entres en pb/ps/pcf ni en el detalle por ETF — quedan fuera del
-   alcance de esta narración por ahora.
-```
-
----
-
-## Supporting data (not a principal insight): Expense ratio
-
-Does not occupy one of the 5 slots — dropped as its own narrated insight
-because comparing against yfinance's category average isn't actionable
-(category is too broad, doesn't give the user a concrete replacement). Kept
-in the dataset as supporting/report data:
-
-```json
-"expense_ratio": {
-  "by_etf": [
-    {"etf": "VOO", "expense_ratio_pct": 0.03, "usd_exposure": 1000, "annual_cost_usd": 0.30},
-    {"etf": "QQQ", "expense_ratio_pct": 0.18, "usd_exposure": 700, "annual_cost_usd": 1.26}
-  ],
-  "portfolio_weighted_avg_pct": 0.09
-}
-```
-
-**Consumers:** KPI/table on the dashboard (always visible). Narration
-**only conditionally**: the LLM only mentions it when `overlap_by_etf`
-already flagged a pair with a high `retained_if_removed_pct` — there, cost
-can serve as a tiebreaker between two ETFs covering similar ground. Without
-high overlap present, no "cheap/expensive" conclusion is forced without a
-valid comparison point.
 
 ---
 
@@ -787,6 +561,10 @@ valid comparison point.
   high overlap anyway).
 - **`bond_holdings`/`bond_ratings`** — only applies to fixed-income ETFs, an
   infrequent case in the MVP; weak candidate, not prioritized.
+- **Expense ratio** — dropped as a narrated insight (comparing against
+  yfinance's category average isn't actionable), then kept as supporting
+  data until 2026-10-03, when the slimming review removed it (#31): nothing
+  read it.
 
 ---
 

@@ -125,20 +125,29 @@ The exact shape of each field, and the reasoning behind each analysis: `docs/INS
 
 ### The web page
 
-`GET /` serves a minimal page to upload the CSV or type the positions by hand. The page in the repository today is out of date with the API and shows an error instead of the results; a new frontend is #16. Use `/analyze` directly in the meantime.
+`GET /` serves a page to upload the CSV (or type the positions by hand) and shows the result as one card per analysis: its chart, then its narration. Above the cards, a notice lists the `issues` when `data_status` is `degraded`. The charts are plain HTML and CSS, with no chart library:
+
+| Card | Chart |
+|---|---|
+| Sector exposure | Bars per sector, colored by concentration level; sectors with no exposure listed below. |
+| Concentration | The 20 largest companies plus one bar for the rest, colored by overweight level. |
+| Asset class | The portfolio's split in one bar, and the non-stock part of each ETF as stacked columns. |
+| Overlap | The repeated part of each ETF that has any, and how each shared company splits across ETFs (top 10). |
+| Valuation | How many companies fall in each P/E range, and the most expensive and cheapest ones. |
+
+All interface texts live in `app/static/i18n.js`; today they are only in Spanish.
 
 ## Known limitations
 
 - Yahoo Finance only gives the top 10 holdings of each ETF. In the sample, those cover 47% of the money; the rest is invisible to the analysis. Sector percentages are over the covered part; the overlap and each company's weight are over the whole portfolio. A broad ETF (thousands of companies) is mostly outside its top 10, so real overlap can be higher than shown.
 - `yfinance` is an unofficial client of Yahoo Finance: lookups can fail or change without notice, and some non-US symbols have no data. Failures are reported in `issues`, never dropped silently.
-- Companies with no sector in Yahoo Finance (`Unknown`), or whose lookup failed (`Unavailable`), are listed under those names but never flagged as overweight.
+- Companies with no sector in Yahoo Finance (`Unknown`), or whose lookup failed (`Unavailable`), are listed under those names but never flagged as overweight. Some `Unknown` ones are a symbol-format mismatch in Yahoo's holdings lists, e.g. Korean companies listed with the wrong exchange suffix (#43).
 - The narrations are written by a small local model and can mislabel a number or state something the data does not support (see "Example"). Each prompt has been checked by hand on a few portfolios, not measured systematically; refining them is #18 to #20, #23 and #25.
-- Narrations are in Spanish; the rest of the response is in English. Generating them in English is #42.
+- Narrations and the web page are in Spanish; the rest of the response is in English. Making the language configurable, Spanish or English, is #42.
 - The five narrations run one after the other, each call waiting at most 30 seconds. With a cold model or a slow machine the request can take minutes (#33).
 - No short positions: a negative quantity is rejected, not modeled.
 - Single user, no authentication, meant to run locally.
 - Every analysis is appended to the runs log, including the prompts, which contain the portfolio. The file never leaves your machine, but it is never trimmed or rotated either (#26).
-- The web page is out of date with the API (#16).
 
 ## Development
 
@@ -155,9 +164,14 @@ CI runs both on every push and pull request to `main` (`.github/workflows/ci.yml
 
 `uv run python scripts/smoke_test.py` starts the real app, uploads a portfolio to `/analyze` with real Yahoo Finance and Ollama, checks the shape and a few values of the response, checks that `/health` keeps answering during the analysis, and shuts the app down. It uses `data/sample.csv`.
 
+### Frontend check
+
+`uv run python scripts/frontend_check.py` starts the real app and drives the page in headless Chrome (needs Google Chrome or Chromium installed): it checks the form's validation messages, a rejected upload, and a full analysis of `data/sample.csv` plus an invalid ticker, which must show five cards and the invalid ticker in the data notice. Like the smoke test, it hits real Yahoo Finance and Ollama and writes its runs to a temporary log.
+
 ### Capturing and previewing
 
 - `uv run python scripts/capture_analyze.py [portfolio.csv]` saves a full `/analyze` response to `data/captures/<name>.json` (git-ignored). The example above comes from one.
+- `uv run python scripts/dev_capture.py [capture.json]` copies a capture (default `data/captures/sample.json`) to `app/static/dev/capture.json` (git-ignored); then `/?dev=1` renders it at once, without calling `/analyze`, to adjust the page without waiting for the model.
 - `uv run python scripts/preview_narration.py <insight>` builds one narration prompt from a fixture in `tests/fixtures/` and prints the prompt and the model's answer, so a prompt change can be tried without running the whole analysis; `--capture <file>` builds it from a full capture instead. The fixtures hold real data and are git-ignored, so a fresh clone has none yet (#41).
 
 ### Runs log
@@ -166,7 +180,7 @@ Each `/analyze` that reaches the narration step appends one JSON line to `RUNS_L
 
 ## Documentation
 
-`docs/INSIGHTS.md` describes the data and the narration direction of each analysis, `docs/PROGRESS.md` logs closed work (older entries in `docs/PROGRESS_ARCHIVE.md`), and `docs/DECISIONS.md` logs technical decisions (superseded ones in `docs/DECISIONS_ARCHIVE.md`). Pending work is tracked as GitHub Issues.
+`docs/INSIGHTS.md` describes the data, the narration direction and the charts of each analysis, `docs/PROGRESS.md` logs closed work (older entries in `docs/PROGRESS_ARCHIVE.md`), and `docs/DECISIONS.md` logs technical decisions (superseded ones in `docs/DECISIONS_ARCHIVE.md`). Pending work is tracked as GitHub Issues.
 
 ## License
 
